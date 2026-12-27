@@ -3,60 +3,88 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FATAL ERROR</title>
+    <title>FATAL ERROR // 404</title>
+    <meta name="theme-color" content="#000000">
     <link rel="icon" type="image/png" href="images/plxeyestiny.png">
-    
-    <link rel="stylesheet" href="style.css">
-    
+    <link rel="stylesheet" href="style.css?v=8">
+
     <style>
-        /* Center the error message perfectly on the screen */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #000;
+            color: #fff;
+            min-height: 100dvh;
+            overflow: hidden;
+        }
+
         .error-container {
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            height: 100vh;
+            min-height: 100dvh;
+            padding: 24px;
+            box-sizing: border-box;
             text-align: center;
-            color: red; /* Or whatever your font color is */
+            color: #ff2a2a;
         }
 
         .error-code {
-            font-family: 'PixeloidSansBold', sans-serif;
-            font-size: 4rem;
-            margin-bottom: 10px;
-            text-shadow: 2px 2px 0 rgb(116, 0, 0); /* Sick red glitch shadow */
+            font-family: 'PixeloidSansBold', monospace;
+            font-size: clamp(3rem, 14vw, 5rem);
+            line-height: 1;
+            margin-bottom: 14px;
+            text-shadow: 3px 3px 0 rgb(116, 0, 0);
         }
 
         .error-text {
-            font-family: 'PixeloidSans', sans-serif;
-            font-size: 1.2rem;
-            margin-bottom: 30px;
+            font-family: 'PixeloidSans', monospace;
+            font-size: clamp(0.95rem, 3.5vw, 1.2rem);
+            margin-bottom: 32px;
+            max-width: 520px;
+            line-height: 1.6;
         }
 
         .home-btn {
+            display: inline-block;
             background-color: transparent;
-            color: white;
-            border: 2px solid white;
-            padding: 10px 20px;
-            font-family: 'PixeloidSansBold', sans-serif;
+            color: #fff;
+            border: 2px solid #fff;
+            padding: 12px 24px;
+            font-family: 'PixeloidSansBold', monospace;
+            font-size: 0.95rem;
             cursor: url('images/link-select.png'), pointer;
             text-decoration: none;
-            transition: 0.2s;
+            transition: background-color 0.2s, color 0.2s;
         }
 
-        .home-btn:hover {
-            background-color: white;
-            color: black;
+        .home-btn:hover,
+        .home-btn:focus-visible {
+            background-color: #fff;
+            color: #000;
+            outline: none;
+        }
+
+        .home-btn:active {
+            cursor: url('images/link-select-click.png'), pointer;
+            transform: translateY(2px);
         }
     </style>
 </head>
 <body>
 
-    <div class="error-container">
+    <main class="error-container">
         <div class="error-code">404</div>
-        <div class="error-text">> SYSTEM HALTED. DESTINATION NOT FOUND.</div>
-        <a href="/blog/" class="home-btn">[ RETURN TO HUB ]</a>
-    </div>
+        <div class="error-text">&gt; SYSTEM HALTED. DESTINATION NOT FOUND.</div>
+        <a href="/blog/" id="returnHubBtn" class="home-btn">[ RETURN TO HUB ]</a>
+    </main>
+
+    <script>
+        if (!window.location.pathname.startsWith('/blog/')) {
+            document.getElementById('returnHubBtn').setAttribute('href', './');
+        }
+    </script>
 
 </body>
 </html>
