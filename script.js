@@ -1,11 +1,34 @@
+// =========================================================
+// MIKEVOID // BLOG ENGINE
+// =========================================================
+
 // --- 1. IMPORTS ---
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.2.0/firebase-app.js";
-import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp, deleteDoc, updateDoc, doc, increment, setDoc, limit } from "https://www.gstatic.com/firebasejs/11.2.0/firebase-firestore.js";
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.2.0/firebase-auth.js";
+import {
+    getFirestore,
+    collection,
+    addDoc,
+    onSnapshot,
+    query,
+    orderBy,
+    serverTimestamp,
+    deleteDoc,
+    updateDoc,
+    doc,
+    increment,
+    setDoc,
+    limit
+} from "https://www.gstatic.com/firebasejs/11.2.0/firebase-firestore.js";
+import {
+    getAuth,
+    signInWithEmailAndPassword,
+    onAuthStateChanged,
+    signOut
+} from "https://www.gstatic.com/firebasejs/11.2.0/firebase-auth.js";
 
-// --- 2. CONFIGURATION ---
+// --- 2. FIREBASE CONFIGURATION ---
 const firebaseConfig = {
-    apiKey: "AIzaSyCO3Kct2wiTpcrHtiMS31RlB5goRJ1Z4FI", 
+    apiKey: "AIzaSyCO3Kct2wiTpcrHtiMS31RlB5goRJ1Z4FI",
     authDomain: "scrumblogg.firebaseapp.com",
     projectId: "scrumblogg",
     storageBucket: "scrumblogg.firebasestorage.app",
@@ -17,104 +40,195 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
 
-// --- 3. ELEMENTS ---
+// --- 3. DOM ELEMENTS ---
 const postBtn = document.getElementById('postBtn');
 const cancelBtn = document.getElementById('cancelBtn');
 const feed = document.getElementById('feed');
+const inputArea = document.querySelector('.input-area');
 const textInput = document.getElementById('postText');
 const imageInput = document.getElementById('imageUrl');
+const imageDropZone = document.getElementById('imageDropZone');
+const imageFileInput = document.getElementById('imageFileInput');
 const passwordInput = document.getElementById('adminPassword');
-const emailInput = document.getElementById('adminEmail'); 
+const emailInput = document.getElementById('adminEmail');
+const loginSubmitBtn = document.getElementById('loginSubmitBtn');
+const loginCloseBtn = document.getElementById('loginCloseBtn');
 const counterElement = document.getElementById('view-number');
 const searchInput = document.getElementById('searchBar');
+const activeFilterBar = document.getElementById('active-filter-bar');
+const activeFilterLabel = document.getElementById('active-filter-label');
+const clearFilterBtn = document.getElementById('clearFilterBtn');
 const toastContainer = document.getElementById('toast-container');
-const adminLoginBar = document.getElementById('admin-login-bar'); 
-const container = document.querySelector('.container');
-const loadMoreBtn = document.getElementById('loadMoreBtn'); 
+const adminLoginBar = document.getElementById('admin-login-bar');
+const loginContainer = document.getElementById('login-input-container');
+const adminMenu = document.getElementById('admin-menu');
+const logoutBtn = document.getElementById('logoutBtn');
+const logoutIcon = document.getElementById('logout-icon');
+const errorMsg = document.getElementById('login-error');
+const loadMoreBtn = document.getElementById('loadMoreBtn');
 
 const toggleToolsBtn = document.getElementById('toggleTools');
 const extraToolsDiv = document.getElementById('extraTools');
 const addMediaBtn = document.getElementById('addMediaBtn');
 const mediaStackDiv = document.getElementById('media-stack-display');
-
 const tagToggles = document.querySelectorAll('.tag-toggle');
-let selectedTags = [];
-let mediaStack = []; 
 
 const viewListBtn = document.getElementById('viewListBtn');
 const viewTileBtn = document.getElementById('viewTileBtn');
-
 const soundToggle = document.getElementById('sound-toggle');
 const soundIcon = document.getElementById('sound-icon');
+const backToTopBtn = document.getElementById('back-to-top');
 
 const fmtBold = document.getElementById('fmtBold');
 const fmtItalic = document.getElementById('fmtItalic');
 const fmtSpoiler = document.getElementById('fmtSpoiler');
+const fmtHeader = document.getElementById('fmtHeader');
+const fmtQuote = document.getElementById('fmtQuote');
+const fmtLink = document.getElementById('fmtLink');
+const fmtCode = document.getElementById('fmtCode');
+const fmtList = document.getElementById('fmtList');
 
 const confirmModal = document.getElementById('confirm-modal');
 const confirmYes = document.getElementById('confirmYes');
 const confirmNo = document.getElementById('confirmNo');
+
 const lightboxModal = document.getElementById('lightbox-modal');
 const lightboxImg = document.getElementById('lightbox-img');
 const lightboxClose = document.getElementById('lightbox-close');
-const lightboxPrev = document.getElementById('lightbox-prev'); 
-const lightboxNext = document.getElementById('lightbox-next'); 
-const backToTopBtn = document.getElementById('back-to-top');
+const lightboxPrev = document.getElementById('lightbox-prev');
+const lightboxNext = document.getElementById('lightbox-next');
+const lightboxCounter = document.getElementById('lightbox-counter');
 
-// --- INIT UI TWEAKS ---
+const mediaBox = document.getElementById('media-player-box');
+const mediaContent = document.getElementById('media-content');
+const mediaClose = document.getElementById('media-close');
+const mediaTitle = document.querySelector('.media-title-text');
+const mediaTitleBar = document.querySelector('.media-title-bar');
 
-if (searchInput) {
-    searchInput.placeholder = "Search (or #tags, /help)...";
+const previewBox = document.getElementById('media-preview');
+const previewImg = document.getElementById('preview-img');
+const previewText = document.getElementById('preview-text');
+
+// --- 4. APPLICATION STATE ---
+const MAX_FIRESTORE_SAFE_BYTES = 860_000;
+const LOSSLESS_INLINE_LIMIT_BYTES = 220_000;
+
+const state = {
+    isAdmin: false,
+    allPosts: [],
+    hasMorePosts: false,
+    feedLimit: 10,
+    isFeedHidden: false,
+    unsubscribe: null,
+    editingPostId: null,
+    selectedTags: [],
+    mediaStack: [], // { id, url, label, kind, status, previewUrl, isDataUrl, sizeBytes }
+    pendingUploads: 0,
+    idToDelete: null,
+    draggedPostEl: null,
+    currentGallery: [],
+    currentGalleryIndex: 0
+};
+
+let mediaItemSeq = 0;
+
+// --- 5. STORAGE HELPERS ---
+function safeGetStorage(key, fallback = null) {
+    try {
+        const val = localStorage.getItem(key);
+        return val !== null ? val : fallback;
+    } catch {
+        return fallback;
+    }
 }
 
-// --- 3.1 DRAFT MEMORY ---
-window.addEventListener('DOMContentLoaded', () => {
-    const savedDraft = localStorage.getItem('draftPost');
-    if (savedDraft) {
-        textInput.value = savedDraft;
-        textInput.style.height = 'auto';
-        textInput.style.height = (textInput.scrollHeight) + 'px';
-        updatePostButtonState();
+function safeSetStorage(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        // Ignore private browsing / quota errors
     }
-});
+}
 
+function safeRemoveStorage(key) {
+    try {
+        localStorage.removeItem(key);
+    } catch {
+        // Ignore storage errors
+    }
+}
 
-// --- 3.5 AUDIO SYSTEM ---
+// --- 6. AUDIO SYSTEM ---
+const SOUND_VOLUMES = {
+    hum: 0.1,
+    confirm: 0.2,
+    hover: 0.2,
+    type: 0.45
+};
+
+function createLazyAudio(src, { loop = false, volume = 1 } = {}) {
+    const audio = new Audio();
+    audio.preload = 'none';
+    audio.src = src;
+    audio.loop = loop;
+    audio.volume = volume;
+    return audio;
+}
+
 const sounds = {
-    click: new Audio('sounds/buttonclick.mp3'),
-    hum: new Audio('sounds/backgroundhum.mp3'),
+    click: createLazyAudio('sounds/buttonclick.mp3'),
+    hum: createLazyAudio('sounds/backgroundhum.mp3', { loop: true, volume: SOUND_VOLUMES.hum }),
     type1: 'sounds/type1.mp3',
     type2: 'sounds/type2.mp3',
     type3: 'sounds/type3.mp3',
     type4: 'sounds/type4.mp3',
-    delete: new Audio('sounds/deletedpost.wav'),
-    success: new Audio('sounds/successfulpost.mp3'),
-    edit: new Audio('sounds/editedpost.wav'),
-    toast: new Audio('sounds/toast.wav'),
-    confirm: new Audio('sounds/yousure.wav'),
-    pin: new Audio('sounds/pinbutton.wav'),
-    hover: new Audio('sounds/hoverbutton.wav'),
-    error: new Audio('sounds/loginerror.wav'),
-    logout: new Audio('sounds/turn-off.mp3'),
-    swap: new Audio('sounds/post-swapped.wav')
+    delete: createLazyAudio('sounds/deletedpost.wav'),
+    success: createLazyAudio('sounds/successfulpost.mp3'),
+    edit: createLazyAudio('sounds/editedpost.wav'),
+    toast: createLazyAudio('sounds/toast.wav'),
+    confirm: createLazyAudio('sounds/yousure.wav'),
+    pin: createLazyAudio('sounds/pinbutton.wav'),
+    hover: createLazyAudio('sounds/hoverbutton.wav'),
+    error: createLazyAudio('sounds/loginerror.wav'),
+    logout: createLazyAudio('sounds/turn-off.mp3'),
+    swap: createLazyAudio('sounds/post-swapped.wav')
 };
 
-sounds.hum.loop = true;
-sounds.hum.volume = 0.1; 
-sounds.confirm.volume = 0.2; 
-sounds.hover.volume = 0.2;
-
-let isMuted = localStorage.getItem('siteMuted') !== 'false'; 
+let isMuted = safeGetStorage('siteMuted', 'true') !== 'false';
 
 function updateSoundUI() {
+    if (soundIcon) {
+        soundIcon.src = isMuted ? 'images/sound-off.png' : 'images/sound-on.png';
+    }
+    if (soundToggle) {
+        soundToggle.setAttribute('aria-pressed', String(!isMuted));
+    }
     if (isMuted) {
-        soundIcon.src = 'images/sound-off.png';
         sounds.hum.pause();
     } else {
-        soundIcon.src = 'images/sound-on.png';
-        sounds.hum.play().catch(() => {}); 
+        sounds.hum.play().catch(() => {});
     }
 }
+
+function playSound(name) {
+    if (isMuted) return;
+
+    if (name === 'type') {
+        const rand = Math.floor(Math.random() * 4) + 1;
+        const audio = new Audio(sounds[`type${rand}`]);
+        audio.volume = SOUND_VOLUMES.type;
+        audio.play().catch(() => {});
+        return;
+    }
+
+    const base = sounds[name];
+    if (!base) return;
+
+    const audio = base.cloneNode();
+    audio.volume = SOUND_VOLUMES[name] ?? 0.9;
+    audio.play().catch(() => {});
+}
+
 updateSoundUI();
 
 document.addEventListener('click', () => {
@@ -123,371 +237,794 @@ document.addEventListener('click', () => {
     }
 }, { once: true });
 
-soundToggle.addEventListener('click', (e) => {
-    e.stopPropagation(); 
-    isMuted = !isMuted;
-    localStorage.setItem('siteMuted', isMuted.toString());
-    updateSoundUI();
-    
-    if(!isMuted) {
-        sounds.click.currentTime = 0;
-        sounds.click.play().catch(() => {});
-        sounds.hum.play().catch(() => {});
+if (soundToggle) {
+    soundToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        isMuted = !isMuted;
+        safeSetStorage('siteMuted', String(isMuted));
+        updateSoundUI();
+        if (!isMuted) playSound('click');
+    });
+}
+
+// Delegated hover sound for interactive buttons (covers dynamic post buttons too)
+document.addEventListener('mouseover', (e) => {
+    const target = e.target.closest('button, .image-drop-zone');
+    if (target && !target.disabled && !target.contains(e.relatedTarget)) {
+        playSound('hover');
     }
 });
 
-function playSound(name) {
-    if (isMuted) return;
+// --- 7. DRAFT MEMORY & TEXTAREA AUTO-RESIZE ---
+function autoResizeTextarea() {
+    if (!textInput) return;
+    textInput.style.height = 'auto';
+    textInput.style.height = `${Math.max(textInput.scrollHeight, 70)}px`;
+}
 
-    if (name === 'type') {
-        const rand = Math.floor(Math.random() * 4) + 1;
-        const audio = new Audio(sounds[`type${rand}`]);
-        audio.volume = 0.5;
-        audio.play().catch(() => {});
-    } else if (sounds[name]) {
-        const audio = sounds[name].cloneNode();
-        if (name === 'hum') audio.volume = 0.1;
-        else if (name === 'confirm') audio.volume = 0.2;
-        else if (name === 'hover') audio.volume = 0.2;
-        else audio.volume = 1.0;
-
-        audio.play().catch(() => {});
+function restoreDraft() {
+    const savedDraft = safeGetStorage('draftPost');
+    if (savedDraft && textInput && !state.editingPostId) {
+        textInput.value = savedDraft;
+        autoResizeTextarea();
+        updatePostButtonState();
     }
 }
 
-document.querySelectorAll('button, .tag-toggle').forEach(btn => {
-    btn.addEventListener('mouseenter', () => playSound('hover'));
-    btn.addEventListener('click', () => playSound('click'));
-});
+if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', restoreDraft);
+} else {
+    restoreDraft();
+}
 
-[viewListBtn, viewTileBtn].forEach(btn => {
-    btn.addEventListener('mouseenter', () => playSound('hover'));
-});
-
-// --- 4. VISITOR COUNTER ---
+// --- 8. VISITOR COUNTER ---
 const statsRef = doc(db, "site_stats", "global");
 onSnapshot(statsRef, (docSnapshot) => {
     if (docSnapshot.exists() && counterElement) {
-        counterElement.innerText = String(docSnapshot.data().views).padStart(5, '0');
+        const views = Number(docSnapshot.data().views) || 0;
+        counterElement.innerText = String(views).padStart(5, '0');
     }
+}, (err) => {
+    console.warn("Stats listener error:", err);
 });
 
 async function trackVisit() {
-    try { await updateDoc(statsRef, { views: increment(1) }); } 
-    catch (e) { await setDoc(statsRef, { views: 1 }); }
+    try {
+        if (sessionStorage.getItem('mikevoidVisitTracked')) return;
+        sessionStorage.setItem('mikevoidVisitTracked', '1');
+    } catch {
+        // Proceed even if sessionStorage is unavailable
+    }
+
+    try {
+        await updateDoc(statsRef, { views: increment(1) });
+    } catch {
+        try {
+            await setDoc(statsRef, { views: 1 }, { merge: true });
+        } catch (err) {
+            console.warn("Unable to update visit counter:", err);
+        }
+    }
 }
 trackVisit();
 
-// --- 5. AUTH LOGIC ---
-const loginContainer = document.getElementById('login-input-container');
-const adminMenu = document.getElementById('admin-menu');
-const logoutBtn = document.getElementById('logoutBtn');
-const errorMsg = document.getElementById('login-error');
-
-let isAdmin = false;
-
+// --- 9. AUTH LOGIC ---
 onAuthStateChanged(auth, (user) => {
     if (user) {
-        isAdmin = true;
+        state.isAdmin = true;
         document.body.classList.add('admin-mode');
-        adminLoginBar.classList.remove('hidden'); 
-        if (loginContainer) loginContainer.classList.add('hidden');
-        if (adminMenu) adminMenu.classList.remove('hidden');
+        adminLoginBar?.classList.remove('hidden');
+        loginContainer?.classList.add('hidden');
+        adminMenu?.classList.remove('hidden');
     } else {
-        isAdmin = false;
+        state.isAdmin = false;
         document.body.classList.remove('admin-mode');
-        if (loginContainer) loginContainer.classList.remove('hidden');
-        if (adminMenu) adminMenu.classList.add('hidden');
+        loginContainer?.classList.remove('hidden');
+        adminMenu?.classList.add('hidden');
     }
-    setupSubscription(); 
+    setupSubscription();
 });
 
-if (passwordInput && emailInput) {
-    emailInput.addEventListener('keyup', (e) => {
-        if (e.key === 'Enter') passwordInput.focus();
+async function attemptAdminLogin() {
+    if (!emailInput || !passwordInput) return;
+    const email = emailInput.value.trim();
+    const pass = passwordInput.value;
+    if (!email || !pass) return;
+
+    try {
+        if (loginSubmitBtn) loginSubmitBtn.disabled = true;
+        await signInWithEmailAndPassword(auth, email, pass);
+        showToast("ACCESS GRANTED");
+        emailInput.value = "";
+        passwordInput.value = "";
+    } catch {
+        playSound('error');
+        if (errorMsg) {
+            errorMsg.style.display = 'block';
+            setTimeout(() => { errorMsg.style.display = 'none'; }, 2200);
+        }
+        passwordInput.value = "";
+        passwordInput.focus();
+    } finally {
+        if (loginSubmitBtn) loginSubmitBtn.disabled = false;
+    }
+}
+
+if (emailInput && passwordInput) {
+    emailInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            passwordInput.focus();
+        }
     });
 
-    passwordInput.addEventListener('keyup', async (e) => {
+    passwordInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
-            try {
-                await signInWithEmailAndPassword(auth, emailInput.value.trim(), e.target.value);
-                showToast("ACCESS GRANTED");
-                emailInput.value = "";
-                e.target.value = "";
-            } catch (error) {
-                playSound('error');
-                if(errorMsg) {
-                    errorMsg.style.display = 'block';
-                    setTimeout(() => errorMsg.style.display = 'none', 2000);
-                }
-                e.target.value = "";
-            }
+            e.preventDefault();
+            attemptAdminLogin();
         }
+    });
+}
+
+if (loginSubmitBtn) {
+    loginSubmitBtn.addEventListener('click', () => {
+        playSound('click');
+        attemptAdminLogin();
+    });
+}
+
+if (loginCloseBtn) {
+    loginCloseBtn.addEventListener('click', () => {
+        playSound('click');
+        adminLoginBar?.classList.add('hidden');
     });
 }
 
 if (logoutBtn) {
-    logoutBtn.addEventListener('mouseenter', () => { logoutBtn.src = 'images/logout-hover.png'; });
-    logoutBtn.addEventListener('mouseleave', () => { logoutBtn.src = 'images/logout.png'; });
+    logoutBtn.addEventListener('mouseenter', () => {
+        if (logoutIcon) logoutIcon.src = 'images/logout-hover.png';
+    });
+    logoutBtn.addEventListener('mouseleave', () => {
+        if (logoutIcon) logoutIcon.src = 'images/logout.png';
+    });
     logoutBtn.addEventListener('click', async () => {
-        playSound('logout'); 
+        playSound('logout');
         await signOut(auth);
+        adminLoginBar?.classList.add('hidden');
         showToast("LOGGED OUT");
     });
 }
 
-// --- 6. VIEW TOGGLE LOGIC ---
-let currentView = localStorage.getItem('viewMode') || 'list';
+// --- 10. VIEW TOGGLE LOGIC ---
+let currentView = safeGetStorage('viewMode', 'list');
 
 function setView(mode) {
-    currentView = mode;
-    localStorage.setItem('viewMode', mode);
-    
-    if (mode === 'tile') {
-        feed.classList.add('grid-view');
-        document.body.classList.add('grid-mode');
-        container.style.maxWidth = '900px'; 
-        viewTileBtn.classList.add('active-view');
-        viewListBtn.classList.remove('active-view');
-    } else {
-        feed.classList.remove('grid-view');
-        document.body.classList.remove('grid-mode');
-        container.style.maxWidth = '600px'; 
-        viewListBtn.classList.add('active-view');
-        viewTileBtn.classList.remove('active-view');
+    currentView = mode === 'tile' ? 'tile' : 'list';
+    safeSetStorage('viewMode', currentView);
+
+    const isTile = currentView === 'tile';
+    feed.classList.toggle('grid-view', isTile);
+    document.body.classList.toggle('grid-mode', isTile);
+    viewTileBtn?.classList.toggle('active-view', isTile);
+    viewListBtn?.classList.toggle('active-view', !isTile);
+    viewTileBtn?.setAttribute('aria-pressed', String(isTile));
+    viewListBtn?.setAttribute('aria-pressed', String(!isTile));
+
+    if (!isTile) {
+        feed.querySelectorAll('.post.is-expanded').forEach((el) => {
+            el.classList.remove('is-expanded');
+        });
     }
+
+    requestAnimationFrame(refreshAllTruncations);
 }
+
 setView(currentView);
 
-viewListBtn.addEventListener('click', () => {
+viewListBtn?.addEventListener('click', () => {
     playSound('click');
     setView('list');
 });
-viewTileBtn.addEventListener('click', () => {
+
+viewTileBtn?.addEventListener('click', () => {
     playSound('click');
     setView('tile');
 });
 
-// --- 6.5 RENDER FEED ---
-function reloadFeed() {
-    feed.innerHTML = "";
-    
-    allPosts.sort((a, b) => {
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        return (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0);
-    });
+// --- 11. URL, MEDIA PARSING & HELPERS ---
+function isSafeUrl(url) {
+    if (typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    if (/^data:image\/(png|jpe?g|gif|webp|avif|bmp);base64,/i.test(trimmed)) return true;
+    try {
+        const parsed = new URL(trimmed, window.location.origin);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+        return false;
+    }
+}
 
-    const term = searchInput.value.toLowerCase();
-    
-    const visiblePosts = allPosts.filter(p => {
-        if (term.startsWith('#')) {
-            const tagQuery = term.substring(1).toUpperCase();
-            if (!p.tags) return false;
-            return p.tags.includes(tagQuery);
-        }
-        else if (term && !term.startsWith('/')) {
-            return p.text.toLowerCase().includes(term);
-        }
-        return true; 
-    });
+function getCleanFilename(url, fallback = "MEDIA") {
+    if (!url) return fallback;
+    if (url.startsWith('data:image/')) {
+        const match = url.match(/^data:image\/([a-z0-9+.-]+);/i);
+        const ext = match ? match[1].toUpperCase() : 'IMG';
+        return `EMBEDDED_${ext}`;
+    }
+    try {
+        const parsed = new URL(url, window.location.origin);
+        const rawSegment = parsed.pathname.split('/').filter(Boolean).pop() || parsed.hostname;
+        return decodeURIComponent(rawSegment);
+    } catch {
+        const stripped = url.split('?')[0].split('#')[0];
+        return stripped.split('/').pop() || fallback;
+    }
+}
 
-    if (visiblePosts.length === 0) {
-        if (allPosts.length > 0) {
-            feed.innerHTML = `
-                <div class="no-signal">
-                    <span class="blink-text">[ NO DATA FOUND ]</span>
-                    <span>TRY A DIFFERENT SEARCH TERM...</span>
-                </div>`;
-        } else {
-            feed.innerHTML = `
-                <div class="no-signal">
-                    <span class="blink-text">[ BLOG IS EMPTY ]</span>
-                </div>`;
-        }
-        
-        if(term) loadMoreBtn.classList.add('hidden');
-        else loadMoreBtn.classList.remove('hidden');
-        
-        return; 
+function formatBytes(bytes) {
+    if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function parseMediaUrl(rawUrl) {
+    const url = (rawUrl || '').trim();
+    const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+    if (ytMatch) {
+        return {
+            kind: 'youtube',
+            embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1`,
+            thumb: `https://img.youtube.com/vi/${ytMatch[1]}/mqdefault.jpg`,
+            label: 'YouTube Video',
+            url
+        };
     }
 
-    visiblePosts.forEach(post => {
-        addPostToDOM(post);
+    const spMatch = url.match(/open\.spotify\.com\/(track|album|playlist|episode)\/([a-zA-Z0-9]+)/);
+    if (spMatch) {
+        const spType = spMatch[1].toUpperCase();
+        return {
+            kind: 'spotify',
+            embedUrl: `https://open.spotify.com/embed/${spMatch[1]}/${spMatch[2]}`,
+            spType,
+            label: `SPOTIFY [ ${spType} ]`,
+            url
+        };
+    }
+
+    const cleanPath = url.split('?')[0].split('#')[0];
+    if (/\.(mp4|webm|mov|m4v)$/i.test(cleanPath)) {
+        return { kind: 'video-file', label: getCleanFilename(url, 'VIDEO'), url };
+    }
+    if (/\.(mp3|wav|ogg|m4a|flac)$/i.test(cleanPath)) {
+        return { kind: 'audio-file', label: getCleanFilename(url, 'AUDIO'), url };
+    }
+    return { kind: 'image', label: getCleanFilename(url, 'IMAGE'), url };
+}
+
+function isFileDragEvent(e) {
+    return Array.from(e.dataTransfer?.types || []).includes('Files');
+}
+
+function estimatePayloadBytes(text, items) {
+    const textBytes = new Blob([text || '']).size;
+    const mediaBytes = items.reduce((sum, item) => sum + (item.url ? item.url.length : 0), 0);
+    return textBytes + mediaBytes + 2048;
+}
+
+// --- 12. LOCAL IMAGE DROP, BROWSE, PASTE & CLIENT-SIDE COMPRESSION ---
+function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Failed to read image file'));
+        reader.readAsDataURL(file);
     });
 }
 
-// --- 7. LOAD POSTS ---
-let allPosts = []; 
-let feedLimit = 10; 
-let unsubscribe = null;
-let isFeedHidden = false; 
+function loadImageElement(src) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Invalid image file'));
+        img.src = src;
+    });
+}
+
+function canvasToDataUrl(canvas, mime, quality) {
+    const result = canvas.toDataURL(mime, quality);
+    if (mime === 'image/webp' && !result.startsWith('data:image/webp')) {
+        return canvas.toDataURL('image/jpeg', quality);
+    }
+    return result;
+}
+
+async function compressImageForFirestore(file, maxTargetChars) {
+    // Keep small crisp images (pixel art, icons, small animated GIFs) untouched
+    if (file.size <= LOSSLESS_INLINE_LIMIT_BYTES) {
+        const rawDataUrl = await readFileAsDataUrl(file);
+        if (rawDataUrl.length <= maxTargetChars) {
+            return { dataUrl: rawDataUrl, byteSize: file.size, compressed: false };
+        }
+    }
+
+    // Animated GIFs cannot be re-encoded through canvas without losing animation
+    if (file.type === 'image/gif') {
+        const rawGif = await readFileAsDataUrl(file);
+        if (rawGif.length <= maxTargetChars) {
+            return { dataUrl: rawGif, byteSize: file.size, compressed: false };
+        }
+        throw new Error('GIF_TOO_LARGE');
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+        const img = await loadImageElement(objectUrl);
+        const dimensionSteps = [1400, 1100, 850, 640];
+        const qualitySteps = [0.84, 0.74, 0.62, 0.5];
+
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+
+        for (const maxDim of dimensionSteps) {
+            const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight, 1));
+            canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            for (const quality of qualitySteps) {
+                const encoded = canvasToDataUrl(canvas, 'image/webp', quality);
+                if (encoded.length <= maxTargetChars) {
+                    const approxBytes = Math.round((encoded.length * 3) / 4);
+                    return { dataUrl: encoded, byteSize: approxBytes, compressed: true };
+                }
+            }
+        }
+
+        throw new Error('IMAGE_TOO_LARGE');
+    } finally {
+        URL.revokeObjectURL(objectUrl);
+    }
+}
+
+async function handleImageFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    const imageFiles = files.filter((f) =>
+        (f.type && f.type.startsWith('image/')) ||
+        /\.(png|jpe?g|gif|webp|avif|bmp)$/i.test(f.name)
+    );
+
+    if (imageFiles.length === 0) {
+        playSound('error');
+        showToast("IMAGES ONLY (PNG, JPG, GIF, WEBP)");
+        return;
+    }
+
+    if (imageFiles.length < files.length) {
+        showToast("SKIPPED NON-IMAGE FILES");
+    }
+
+    for (const file of imageFiles) {
+        const itemId = ++mediaItemSeq;
+        const previewUrl = URL.createObjectURL(file);
+        const entry = {
+            id: itemId,
+            url: '',
+            label: file.name || 'dropped-image.png',
+            kind: 'image',
+            status: 'OPTIMIZING...',
+            previewUrl,
+            uploading: true,
+            sizeBytes: file.size
+        };
+
+        state.mediaStack.push(entry);
+        state.pendingUploads++;
+        updateMediaStackUI();
+
+        try {
+            const usedBytes = estimatePayloadBytes(textInput.value, state.mediaStack.filter((m) => m.id !== itemId));
+            const remainingBudget = MAX_FIRESTORE_SAFE_BYTES - usedBytes;
+
+            if (remainingBudget < 45_000) {
+                throw new Error('POST_BUDGET_FULL');
+            }
+
+            const targetCap = Math.min(380_000, remainingBudget);
+            const { dataUrl, byteSize, compressed } = await compressImageForFirestore(file, targetCap);
+            entry.url = dataUrl;
+            entry.isDataUrl = true;
+            entry.uploading = false;
+            entry.sizeBytes = byteSize;
+            entry.status = compressed ? `${formatBytes(byteSize)} · OPTIMIZED` : formatBytes(byteSize);
+            playSound('confirm');
+            showToast("IMAGE ATTACHED");
+        } catch (err) {
+            state.mediaStack = state.mediaStack.filter((m) => m.id !== itemId);
+            URL.revokeObjectURL(previewUrl);
+            playSound('error');
+            if (err.message === 'POST_BUDGET_FULL') {
+                showToast("POST SIZE LIMIT REACHED — REMOVE AN IMAGE OR USE URL");
+            } else if (err.message === 'GIF_TOO_LARGE') {
+                showToast("GIF TOO LARGE FOR FIRESTORE — USE HOSTED URL");
+            } else {
+                showToast("COULD NOT ATTACH IMAGE");
+            }
+        } finally {
+            state.pendingUploads = Math.max(0, state.pendingUploads - 1);
+            updateMediaStackUI();
+        }
+    }
+}
+
+function setupImageDropAndPaste() {
+    if (!inputArea || !imageDropZone || !imageFileInput) return;
+
+    let dragDepth = 0;
+
+    // Prevent browser from opening dropped images outside the drop zone in admin mode
+    window.addEventListener('dragover', (e) => {
+        if (state.isAdmin && isFileDragEvent(e)) {
+            e.preventDefault();
+        }
+    });
+    window.addEventListener('drop', (e) => {
+        if (state.isAdmin && isFileDragEvent(e) && !inputArea.contains(e.target)) {
+            e.preventDefault();
+        }
+    });
+
+    inputArea.addEventListener('dragenter', (e) => {
+        if (!isFileDragEvent(e)) return;
+        e.preventDefault();
+        dragDepth++;
+        inputArea.classList.add('file-drag-over');
+        imageDropZone.classList.add('drag-active');
+    });
+
+    inputArea.addEventListener('dragover', (e) => {
+        if (!isFileDragEvent(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        inputArea.classList.add('file-drag-over');
+        imageDropZone.classList.add('drag-active');
+    });
+
+    inputArea.addEventListener('dragleave', (e) => {
+        if (!isFileDragEvent(e)) return;
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+            inputArea.classList.remove('file-drag-over');
+            imageDropZone.classList.remove('drag-active');
+        }
+    });
+
+    inputArea.addEventListener('drop', (e) => {
+        if (!isFileDragEvent(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragDepth = 0;
+        inputArea.classList.remove('file-drag-over');
+        imageDropZone.classList.remove('drag-active');
+        if (e.dataTransfer?.files?.length) {
+            handleImageFiles(e.dataTransfer.files);
+        }
+    });
+
+    // Click or keyboard activation on drop zone opens native file picker
+    imageDropZone.addEventListener('click', () => {
+        playSound('click');
+        imageFileInput.click();
+    });
+
+    imageDropZone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            playSound('click');
+            imageFileInput.click();
+        }
+    });
+
+    imageFileInput.addEventListener('change', () => {
+        if (imageFileInput.files?.length) {
+            handleImageFiles(imageFileInput.files);
+            imageFileInput.value = '';
+        }
+    });
+
+    // Clipboard paste (screenshots / copied images) inside composer
+    inputArea.addEventListener('paste', (e) => {
+        const items = Array.from(e.clipboardData?.items || []);
+        const pastedImages = items
+            .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+            .map((item) => item.getAsFile())
+            .filter(Boolean);
+
+        if (pastedImages.length > 0) {
+            e.preventDefault();
+            handleImageFiles(pastedImages);
+        }
+    });
+}
+setupImageDropAndPaste();
+
+// --- 13. FEED RENDERING & SUBSCRIPTION ---
+function updateActiveFilterBar(rawTerm) {
+    if (!activeFilterBar || !activeFilterLabel) return;
+    const term = (rawTerm || '').trim();
+    if (!term || term.startsWith('/')) {
+        activeFilterBar.classList.add('hidden');
+        return;
+    }
+    activeFilterLabel.innerText = term.startsWith('#')
+        ? `FILTERING TAG: ${term.toUpperCase()}`
+        : `SEARCHING: "${term}"`;
+    activeFilterBar.classList.remove('hidden');
+}
+
+clearFilterBtn?.addEventListener('click', () => {
+    playSound('click');
+    searchInput.value = '';
+    state.isFeedHidden = false;
+    reloadFeed();
+    showToast("FILTER CLEARED");
+});
+
+function reloadFeed() {
+    feed.innerHTML = "";
+    const term = (searchInput?.value || '').trim().toLowerCase();
+    updateActiveFilterBar(searchInput?.value || '');
+
+    if (state.isFeedHidden) {
+        loadMoreBtn?.classList.add('hidden');
+        return;
+    }
+
+    const sortedPosts = [...state.allPosts].sort((a, b) => {
+        if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+        return (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0);
+    });
+
+    const visiblePosts = sortedPosts.filter((p) => {
+        const text = (p.text || '').toLowerCase();
+        const tags = Array.isArray(p.tags) ? p.tags : [];
+
+        if (term.startsWith('#')) {
+            const tagQuery = term.substring(1).toUpperCase();
+            if (!tagQuery) return true;
+            return tags.some((t) => String(t).toUpperCase() === tagQuery);
+        }
+        if (term && !term.startsWith('/')) {
+            return text.includes(term) || tags.some((t) => String(t).toLowerCase().includes(term));
+        }
+        return true;
+    });
+
+    if (visiblePosts.length === 0) {
+        const noSignal = document.createElement('div');
+        noSignal.className = 'no-signal';
+        if (state.allPosts.length > 0) {
+            noSignal.innerHTML = `
+                <span class="blink-text">[ NO DATA FOUND ]</span>
+                <span>TRY A DIFFERENT SEARCH TERM OR TAG...</span>
+            `;
+        } else {
+            noSignal.innerHTML = `<span class="blink-text">[ BLOG IS EMPTY ]</span>`;
+        }
+        feed.appendChild(noSignal);
+        loadMoreBtn?.classList.add('hidden');
+        return;
+    }
+
+    visiblePosts.forEach((post) => addPostToDOM(post));
+
+    const isPermalink = new URLSearchParams(window.location.search).has('id');
+    if (!isPermalink && !term && state.hasMorePosts) {
+        loadMoreBtn?.classList.remove('hidden');
+    } else {
+        loadMoreBtn?.classList.add('hidden');
+    }
+}
 
 function setupSubscription() {
-    if (unsubscribe) unsubscribe();
+    if (state.unsubscribe) {
+        state.unsubscribe();
+        state.unsubscribe = null;
+    }
 
     const urlParams = new URLSearchParams(window.location.search);
     const permalinkId = urlParams.get('id');
 
     if (permalinkId) {
-        loadMoreBtn.classList.add('hidden'); 
-        
+        loadMoreBtn?.classList.add('hidden');
+
         if (!document.querySelector('.return-btn')) {
             const returnBtn = document.createElement('button');
+            returnBtn.type = 'button';
             returnBtn.innerText = "< RETURN TO FEED";
-            returnBtn.className = "return-btn"; 
-            
-            returnBtn.onclick = () => {
+            returnBtn.className = "return-btn";
+            returnBtn.addEventListener('click', () => {
                 playSound('click');
-                window.history.pushState({}, document.title, window.location.pathname); 
-                location.reload(); 
-            };
-            
+                window.history.pushState({}, document.title, window.location.pathname);
+                setupSubscription();
+            });
             feed.parentNode.insertBefore(returnBtn, feed);
         }
 
         const docRef = doc(db, "posts", permalinkId);
-        onSnapshot(docRef, (docSnap) => {
+        state.unsubscribe = onSnapshot(docRef, (docSnap) => {
             if (docSnap.exists()) {
-                allPosts = [{ id: docSnap.id, ...docSnap.data() }];
-                reloadFeed(); 
+                state.allPosts = [{ id: docSnap.id, ...docSnap.data() }];
+                state.hasMorePosts = false;
+                reloadFeed();
             } else {
                 showToast("POST NOT FOUND");
-                setTimeout(() => { 
+                setTimeout(() => {
                     window.history.pushState({}, document.title, window.location.pathname);
-                    location.reload(); 
-                }, 2000);
+                    setupSubscription();
+                }, 1800);
             }
         });
-
-    } else {
-        const existingBtn = document.querySelector('.return-btn');
-        if (existingBtn) existingBtn.remove();
-
-        const q = query(collection(db, "posts"), orderBy("timestamp", "desc"), limit(feedLimit));
-
-        unsubscribe = onSnapshot(q, (snapshot) => {
-            allPosts = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            reloadFeed();
-            
-            if (allPosts.length >= feedLimit) {
-                loadMoreBtn.classList.remove('hidden');
-            } else {
-                loadMoreBtn.classList.add('hidden');
-            }
-        });
+        return;
     }
+
+    document.querySelector('.return-btn')?.remove();
+
+    // Fetch feedLimit + 1 so we accurately know if older posts still exist
+    const q = query(
+        collection(db, "posts"),
+        orderBy("timestamp", "desc"),
+        limit(state.feedLimit + 1)
+    );
+
+    state.unsubscribe = onSnapshot(q, (snapshot) => {
+        const docs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        state.hasMorePosts = docs.length > state.feedLimit;
+        state.allPosts = state.hasMorePosts ? docs.slice(0, state.feedLimit) : docs;
+
+        if (loadMoreBtn) {
+            loadMoreBtn.innerText = "LOAD OLDER DATA...";
+            loadMoreBtn.disabled = false;
+        }
+        reloadFeed();
+    }, (err) => {
+        console.error("Feed subscription error:", err);
+        showToast("FEED CONNECTION ERROR");
+    });
 }
 
-// --- LOAD MORE POSTS LOGIC ---
 if (loadMoreBtn) {
     loadMoreBtn.addEventListener('click', () => {
         playSound('click');
-        loadMoreBtn.innerText = "LOADING..."; 
-        
-        // Bump the limit up by 10
-        feedLimit += 10; 
-        
-        // Re-run the subscription with the new limit
+        loadMoreBtn.disabled = true;
+        loadMoreBtn.innerText = "LOADING...";
+        state.feedLimit += 10;
         setupSubscription();
-        
-        // Reset button text after a short delay
-        setTimeout(() => {
-            loadMoreBtn.innerText = "LOAD OLDER DATA...";
-        }, 500);
     });
 }
 
-// --- 8. POST & COMMAND LOGIC ---
+// --- 14. POST COMPOSER & SEARCH COMMANDS ---
 function updatePostButtonState() {
-    const hasText = textInput.value.trim().length > 0;
-    const hasUrlInput = imageInput.value.trim().length > 0;
-    const hasStack = mediaStack.length > 0;
-    
+    if (!postBtn) return;
+
+    if (state.pendingUploads > 0) {
+        postBtn.disabled = true;
+        postBtn.innerText = "OPTIMIZING...";
+        return;
+    }
+
+    const hasText = (textInput?.value || '').trim().length > 0;
+    const hasUrlInput = (imageInput?.value || '').trim().length > 0;
+    const hasStack = state.mediaStack.some((item) => Boolean(item.url));
+
     if (hasText || hasUrlInput || hasStack) {
         postBtn.disabled = false;
-        postBtn.innerText = "POST"; 
+        postBtn.innerText = state.editingPostId ? "UPDATE POST" : "POST";
     } else {
         postBtn.disabled = true;
+        postBtn.innerText = state.editingPostId ? "UPDATE POST" : "POST";
     }
 }
 
-textInput.addEventListener('input', () => {
+textInput?.addEventListener('input', () => {
+    autoResizeTextarea();
     updatePostButtonState();
-    localStorage.setItem('draftPost', textInput.value); 
+    if (!state.editingPostId) {
+        safeSetStorage('draftPost', textInput.value);
+    }
 });
-imageInput.addEventListener('input', updatePostButtonState);
+
+textInput?.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !postBtn.disabled) {
+        e.preventDefault();
+        postBtn.click();
+    }
+});
+
+imageInput?.addEventListener('input', updatePostButtonState);
+imageInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        addMediaBtn?.click();
+    }
+});
+
 updatePostButtonState();
 
 function handleTypingSound(e) {
-    if (e.repeat) return; 
-    playSound('type');
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter') {
+        playSound('type');
+    }
 }
 
-textInput.addEventListener('input', function() {
-    this.style.height = 'auto';
-    this.style.height = (this.scrollHeight) + 'px';
+[searchInput, textInput, imageInput, passwordInput, emailInput].forEach((el) => {
+    el?.addEventListener('keydown', handleTypingSound);
 });
 
-searchInput.addEventListener('keydown', handleTypingSound);
-textInput.addEventListener('keydown', handleTypingSound);
-imageInput.addEventListener('keydown', handleTypingSound);
-if (passwordInput) passwordInput.addEventListener('keydown', handleTypingSound);
-if (emailInput) emailInput.addEventListener('keydown', handleTypingSound);
-
-tagToggles.forEach(toggle => {
+tagToggles.forEach((toggle) => {
     toggle.addEventListener('click', () => {
+        playSound('click');
         const tag = toggle.dataset.tag;
-        if (selectedTags.includes(tag)) {
-            selectedTags = selectedTags.filter(t => t !== tag);
+        if (state.selectedTags.includes(tag)) {
+            state.selectedTags = state.selectedTags.filter((t) => t !== tag);
             toggle.classList.remove('selected');
+            toggle.setAttribute('aria-pressed', 'false');
         } else {
-            selectedTags.push(tag);
+            state.selectedTags.push(tag);
             toggle.classList.add('selected');
+            toggle.setAttribute('aria-pressed', 'true');
         }
     });
 });
 
-searchInput.addEventListener('input', (e) => {
+// Search & Terminal Slash Commands
+let lastCommandRunAt = 0;
+
+searchInput?.addEventListener('input', (e) => {
     const val = e.target.value;
-    
-    if (val.startsWith('/')) {
-        if (val === '/login') {
-            if (adminLoginBar.classList.contains('hidden')) {
-                adminLoginBar.classList.remove('hidden');
-                emailInput.focus();
-                showToast("LOGIN TERMINAL OPEN");
-            } else {
-                adminLoginBar.classList.add('hidden');
-                showToast("LOGIN TERMINAL CLOSED");
+    const trimmed = val.trim().toLowerCase();
+
+    if (trimmed.startsWith('/')) {
+        const now = Date.now();
+        const isKnownCmd = trimmed === '/login' || trimmed === '/help' || trimmed === '/clear';
+
+        if (isKnownCmd && now - lastCommandRunAt > 250) {
+            lastCommandRunAt = now;
+
+            if (trimmed === '/login') {
+                if (adminLoginBar?.classList.contains('hidden')) {
+                    adminLoginBar.classList.remove('hidden');
+                    emailInput?.focus();
+                    showToast("LOGIN TERMINAL OPEN");
+                } else {
+                    adminLoginBar?.classList.add('hidden');
+                    showToast("LOGIN TERMINAL CLOSED");
+                }
+            } else if (trimmed === '/help') {
+                showToast("CMDS: /login, /clear, #tag");
+            } else if (trimmed === '/clear') {
+                state.isFeedHidden = !state.isFeedHidden;
+                reloadFeed();
+                showToast(state.isFeedHidden ? "FEED CLEARED" : "FEED RESTORED");
             }
-            searchInput.value = ''; 
-            
-        } else if (val === '/help') {
-            showToast("CMDS: /login, /clear");
-            searchInput.value = '';
-            
-        } else if (val === '/clear') {
-            if (isFeedHidden) {
-                isFeedHidden = false;
-                reloadFeed(); 
-                showToast("FEED RESTORED");
-            } else {
-                isFeedHidden = true;
-                feed.innerHTML = ''; 
-                showToast("FEED CLEARED");
-            }
+
             searchInput.value = '';
         }
-        return; 
+        return;
     }
-    
-    if (isFeedHidden) isFeedHidden = false;
-    reloadFeed(); 
+
+    if (state.isFeedHidden) state.isFeedHidden = false;
+    reloadFeed();
 });
 
-let editingPostId = null; 
-
+// Formatting Bar
 function insertTag(tagStart, tagEnd) {
+    if (!textInput) return;
+    playSound('click');
     const start = textInput.selectionStart;
     const end = textInput.selectionEnd;
     const text = textInput.value;
@@ -495,736 +1032,1244 @@ function insertTag(tagStart, tagEnd) {
     textInput.focus();
     textInput.selectionStart = start + tagStart.length;
     textInput.selectionEnd = end + tagStart.length;
+    autoResizeTextarea();
     updatePostButtonState();
-    localStorage.setItem('draftPost', textInput.value); 
+    if (!state.editingPostId) {
+        safeSetStorage('draftPost', textInput.value);
+    }
 }
 
-const fmtHeader = document.getElementById('fmtHeader');
-const fmtQuote = document.getElementById('fmtQuote');
-const fmtLink = document.getElementById('fmtLink');
-const fmtCode = document.getElementById('fmtCode');
-const fmtList = document.getElementById('fmtList');
-
-fmtBold.onclick = () => insertTag("**", "**");
-fmtItalic.onclick = () => insertTag("*", "*");
-fmtSpoiler.onclick = () => insertTag("||", "||");
-
-toggleToolsBtn.addEventListener('click', () => {
-    playSound('click');
-    extraToolsDiv.classList.toggle('hidden');
-    toggleToolsBtn.innerText = extraToolsDiv.classList.contains('hidden') ? "..." : "<";
+fmtBold?.addEventListener('click', () => insertTag("**", "**"));
+fmtItalic?.addEventListener('click', () => insertTag("*", "*"));
+fmtSpoiler?.addEventListener('click', () => insertTag("||", "||"));
+fmtHeader?.addEventListener('click', () => insertTag("### ", ""));
+fmtQuote?.addEventListener('click', () => insertTag("> ", ""));
+fmtCode?.addEventListener('click', () => insertTag("`", "`"));
+fmtList?.addEventListener('click', () => insertTag("- ", ""));
+fmtLink?.addEventListener('click', () => {
+    const url = prompt("Enter URL:");
+    if (url && isSafeUrl(url)) {
+        insertTag("[", `](${url.trim()})`);
+    } else if (url) {
+        showToast("INVALID URL");
+    }
 });
 
-fmtHeader.onclick = () => insertTag("### ", ""); 
-fmtQuote.onclick = () => insertTag("> ", "");     
-fmtCode.onclick = () => insertTag("`", "`");      
-fmtList.onclick = () => insertTag("- ", "");      
-fmtLink.onclick = () => {
-    const url = prompt("Enter URL:");
-    if (url) insertTag("[", `](${url})`);
-};
+toggleToolsBtn?.addEventListener('click', () => {
+    playSound('click');
+    const hidden = extraToolsDiv.classList.toggle('hidden');
+    toggleToolsBtn.innerText = hidden ? "..." : "<";
+    toggleToolsBtn.setAttribute('aria-expanded', String(!hidden));
+});
 
+// Media Stack UI
 function updateMediaStackUI() {
+    if (!mediaStackDiv) return;
     mediaStackDiv.innerHTML = "";
-    mediaStack.forEach((url, index) => {
+
+    state.mediaStack.forEach((item, index) => {
         const chip = document.createElement('div');
-        chip.className = 'media-chip';
-        chip.innerHTML = `
-            <span class="chip-text">${url}</span>
-            <span class="chip-remove" onclick="window.removeMedia(${index})">X</span>
-        `;
+        chip.className = item.uploading ? 'media-chip chip-uploading' : 'media-chip';
+
+        const thumbSrc = item.previewUrl || (item.kind === 'image' ? item.url : '');
+        if (thumbSrc) {
+            const thumb = document.createElement('img');
+            thumb.className = 'chip-thumb click-to-zoom';
+            thumb.src = thumbSrc;
+            thumb.alt = item.label || 'Attached image';
+            thumb.addEventListener('click', () => {
+                playSound('click');
+                openLightbox([thumbSrc], 0);
+            });
+            chip.appendChild(thumb);
+        } else {
+            const badge = document.createElement('span');
+            badge.className = 'chip-badge';
+            badge.innerText = item.kind === 'spotify' || item.kind === 'audio-file' ? '♫' : '▶';
+            chip.appendChild(badge);
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'chip-meta';
+
+        const textSpan = document.createElement('span');
+        textSpan.className = 'chip-text';
+        textSpan.innerText = item.label || getCleanFilename(item.url);
+        textSpan.title = item.isDataUrl ? item.label : (item.url || item.label);
+        meta.appendChild(textSpan);
+
+        if (item.status) {
+            const statusSpan = document.createElement('span');
+            statusSpan.className = 'chip-status';
+            statusSpan.innerText = item.status;
+            meta.appendChild(statusSpan);
+        }
+
+        chip.appendChild(meta);
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'chip-remove';
+        removeBtn.innerText = 'X';
+        removeBtn.setAttribute('aria-label', `Remove ${item.label || 'media'}`);
+        removeBtn.addEventListener('click', () => {
+            playSound('delete');
+            const [removed] = state.mediaStack.splice(index, 1);
+            if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+            updateMediaStackUI();
+        });
+        chip.appendChild(removeBtn);
+
         mediaStackDiv.appendChild(chip);
     });
+
     updatePostButtonState();
 }
 
-window.removeMedia = function(index) {
-    playSound('delete');
-    mediaStack.splice(index, 1);
-    updateMediaStackUI();
-};
+function addUrlToMediaStack(rawUrl) {
+    const url = rawUrl.trim();
+    if (!url) return false;
+    if (!isSafeUrl(url)) {
+        playSound('error');
+        showToast("INVALID MEDIA URL");
+        return false;
+    }
 
-addMediaBtn.addEventListener('click', () => {
+    const parsed = parseMediaUrl(url);
+    state.mediaStack.push({
+        id: ++mediaItemSeq,
+        url,
+        label: parsed.label,
+        kind: parsed.kind,
+        status: parsed.kind === 'image' ? 'URL' : parsed.kind.toUpperCase()
+    });
+    return true;
+}
+
+addMediaBtn?.addEventListener('click', () => {
     const url = imageInput.value.trim();
     if (!url) return;
-    
-    playSound('confirm');
-    mediaStack.push(url);
-    imageInput.value = ""; 
-    updateMediaStackUI();
+    if (addUrlToMediaStack(url)) {
+        playSound('confirm');
+        imageInput.value = "";
+        updateMediaStackUI();
+    }
 });
 
-postBtn.addEventListener('click', async function() {
+postBtn?.addEventListener('click', async () => {
     if (!auth.currentUser) return showToast("LOGIN REQUIRED");
+    if (state.pendingUploads > 0) return showToast("WAIT FOR IMAGES");
 
     const text = textInput.value;
     const currentInput = imageInput.value.trim();
     if (currentInput) {
-        mediaStack.push(currentInput);
+        if (!addUrlToMediaStack(currentInput)) return;
+        imageInput.value = '';
     }
 
-    const finalImages = [...mediaStack]; 
+    const finalImages = state.mediaStack.map((item) => item.url).filter(Boolean);
+    if (text.trim() === "" && finalImages.length === 0) return;
 
-    if (text === "" && finalImages.length === 0) return;
+    if (estimatePayloadBytes(text, state.mediaStack) > 950_000) {
+        playSound('error');
+        showToast("POST EXCEEDS 1MB LIMIT — REMOVE AN IMAGE");
+        return;
+    }
 
     postBtn.disabled = true;
     postBtn.innerText = "SENDING...";
 
     try {
-        if (editingPostId) {
-            await updateDoc(doc(db, "posts", editingPostId), { 
-                text: text, 
-                images: finalImages, 
-                tags: selectedTags, 
+        if (state.editingPostId) {
+            await updateDoc(doc(db, "posts", state.editingPostId), {
+                text,
+                images: finalImages,
+                tags: [...state.selectedTags],
                 editedTimestamp: serverTimestamp()
             });
             showToast("POST UPDATED");
-            playSound('edit'); 
+            playSound('edit');
             resetForm();
         } else {
             await addDoc(collection(db, "posts"), {
-                text: text,
-                images: finalImages, 
-                tags: selectedTags, 
+                text,
+                images: finalImages,
+                tags: [...state.selectedTags],
                 timestamp: serverTimestamp(),
                 actualTimestamp: serverTimestamp(),
-                pinned: false 
+                pinned: false
             });
             showToast("POST SUCCESSFUL");
-            playSound('success'); 
+            playSound('success');
             resetForm();
         }
     } catch (e) {
-        console.error(e);
-        showToast("ERROR");
+        console.error("Post save error:", e);
+        showToast("ERROR SAVING POST");
         playSound('error');
     } finally {
         updatePostButtonState();
-        if(!postBtn.disabled) postBtn.innerText = "POST";
     }
 });
 
-if (cancelBtn) cancelBtn.addEventListener('click', resetForm);
+cancelBtn?.addEventListener('click', () => {
+    playSound('click');
+    resetForm();
+});
 
 function resetForm() {
-    textInput.value = ''; 
-    imageInput.value = '';
-    textInput.style.height = 'auto';
-    
-    mediaStack = [];
+    state.mediaStack.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    });
+    state.mediaStack = [];
+    state.selectedTags = [];
+    const wasEditing = Boolean(state.editingPostId);
+    state.editingPostId = null;
+
+    if (textInput) {
+        textInput.value = '';
+        textInput.style.height = 'auto';
+    }
+    if (imageInput) imageInput.value = '';
+    cancelBtn?.classList.add('hidden');
+
+    tagToggles.forEach((t) => {
+        t.classList.remove('selected');
+        t.setAttribute('aria-pressed', 'false');
+    });
+
     updateMediaStackUI();
-    
-    editingPostId = null;
-    postBtn.innerText = "POST";
-    if(cancelBtn) cancelBtn.classList.add('hidden');
-    
-    selectedTags = [];
-    tagToggles.forEach(t => t.classList.remove('selected'));
-    
-    updatePostButtonState();
-    localStorage.removeItem('draftPost'); 
+    if (!wasEditing) {
+        safeRemoveStorage('draftPost');
+    } else {
+        restoreDraft();
+    }
 }
 
-// --- 9. HELPERS ---
-let idToDelete = null;
-
+// --- 15. DELETE CONFIRMATION, TOASTS & TIMESTAMPS ---
 function triggerDelete(id) {
-    playSound('confirm'); 
-    idToDelete = id;
-    confirmModal.classList.remove('hidden');
+    playSound('confirm');
+    state.idToDelete = id;
+    confirmModal?.classList.remove('hidden');
 }
 
-confirmYes.addEventListener('click', async () => {
-    if (idToDelete) {
-        playSound('delete'); 
-        await deleteDoc(doc(db, "posts", idToDelete));
-        idToDelete = null;
-        confirmModal.classList.add('hidden');
+confirmYes?.addEventListener('click', async () => {
+    if (!state.idToDelete) return;
+    try {
+        playSound('delete');
+        await deleteDoc(doc(db, "posts", state.idToDelete));
         showToast("ENTRY DELETED");
+    } catch (err) {
+        console.error("Delete failed:", err);
+        playSound('error');
+        showToast("DELETE FAILED");
+    } finally {
+        state.idToDelete = null;
+        confirmModal?.classList.add('hidden');
     }
 });
-confirmNo.addEventListener('click', () => { confirmModal.classList.add('hidden'); });
+
+confirmNo?.addEventListener('click', () => {
+    playSound('click');
+    state.idToDelete = null;
+    confirmModal?.classList.add('hidden');
+});
+
+confirmModal?.addEventListener('click', (e) => {
+    if (e.target === confirmModal) {
+        state.idToDelete = null;
+        confirmModal.classList.add('hidden');
+    }
+});
 
 function showToast(message) {
-    playSound('toast'); 
+    if (!toastContainer) return;
+    playSound('toast');
     const toast = document.createElement('div');
     toast.className = 'toast';
     toast.innerText = `[ SYSTEM: ${message} ]`;
     toastContainer.appendChild(toast);
     setTimeout(() => {
-        toast.style.opacity = '0';
-        toast.style.transform = 'translateX(100%)';
-        setTimeout(() => toast.remove(), 300);
+        toast.classList.add('toast-leaving');
+        setTimeout(() => toast.remove(), 260);
     }, 3000);
 }
 
 function timeAgo(date) {
     if (!date) return "";
-    const seconds = Math.floor((new Date() - date) / 1000);
+    const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
     if (seconds < 60) return "Just now";
     const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return minutes + " mins ago";
+    if (minutes < 60) return `${minutes} ${minutes === 1 ? 'min' : 'mins'} ago`;
     const hours = Math.floor(minutes / 60);
-    if (hours < 24) return hours + " hours ago";
+    if (hours < 24) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
     const days = Math.floor(hours / 24);
-    if (days > 365) return Math.floor(days/365) + " years ago";
-    if (days > 30) return Math.floor(days/30) + " months ago";
-    return days + " days ago";
+    if (days >= 365) {
+        const years = Math.floor(days / 365);
+        return `${years} ${years === 1 ? 'year' : 'years'} ago`;
+    }
+    if (days >= 30) {
+        const months = Math.floor(days / 30);
+        return `${months} ${months === 1 ? 'month' : 'months'} ago`;
+    }
+    return `${days} ${days === 1 ? 'day' : 'days'} ago`;
 }
 
-// --- LIVE TIMESTAMP UPDATER ---
 setInterval(() => {
-    document.querySelectorAll('.timestamp-wrapper[data-mode="relative"]').forEach(wrapper => {
+    document.querySelectorAll('.timestamp-wrapper[data-mode="relative"]').forEach((wrapper) => {
         const mainSpan = wrapper.querySelector('.main-ts');
         const editSpan = wrapper.querySelector('.edited-ts');
-        if (mainSpan && mainSpan.dataset.ts) {
-            mainSpan.innerText = timeAgo(new Date(parseInt(mainSpan.dataset.ts)));
+        if (mainSpan?.dataset.ts) {
+            mainSpan.innerText = timeAgo(new Date(Number(mainSpan.dataset.ts)));
         }
-        if (editSpan && editSpan.dataset.editTs) {
-            editSpan.innerText = `(edited ${timeAgo(new Date(parseInt(editSpan.dataset.editTs)))})`;
+        if (editSpan?.dataset.editTs) {
+            editSpan.innerText = `(edited ${timeAgo(new Date(Number(editSpan.dataset.editTs)))})`;
         }
     });
-}, 60000); 
+}, 60000);
 
-// --- 10. DRAG AND DROP ---
-let draggedItem = null;
+// --- 16. POST REORDER DRAG-AND-DROP ---
+function handlePostDragStart(e) {
+    const postEl = this.closest('.post');
+    if (!postEl) return;
 
-function handleDragStart(e) {
-    draggedItem = this.closest('.post'); 
+    state.draggedPostEl = postEl;
     e.dataTransfer.effectAllowed = 'move';
-    
-    const rect = draggedItem.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    
+    e.dataTransfer.setData('text/plain', postEl.dataset.id || '');
+
+    const rect = postEl.getBoundingClientRect();
     if (e.dataTransfer.setDragImage) {
-        e.dataTransfer.setDragImage(draggedItem, x, y);
+        e.dataTransfer.setDragImage(postEl, e.clientX - rect.left, e.clientY - rect.top);
     }
-    draggedItem.classList.add('dragging');
+    postEl.classList.add('dragging');
 }
 
-function handleDragOver(e) {
-    if (e.preventDefault) e.preventDefault();
+function handlePostDragEnd() {
+    document.querySelectorAll('.post.dragging, .post.drag-over').forEach((el) => {
+        el.classList.remove('dragging', 'drag-over');
+    });
+    state.draggedPostEl = null;
+}
+
+function handlePostDragOver(e) {
+    if (!state.draggedPostEl || isFileDragEvent(e)) return;
+    e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     this.classList.add('drag-over');
-    return false;
 }
-function handleDragLeave(e) { this.classList.remove('drag-over'); }
 
-async function handleDrop(e) {
-    if (e.stopPropagation) e.stopPropagation();
+function handlePostDragLeave() {
     this.classList.remove('drag-over');
-    draggedItem.classList.remove('dragging');
+}
 
-    if (draggedItem !== this) {
-        const id1 = draggedItem.dataset.id; 
-        const id2 = this.dataset.id;        
-        const post1 = allPosts.find(p => p.id === id1);
-        const post2 = allPosts.find(p => p.id === id2);
+async function handlePostDrop(e) {
+    if (!state.draggedPostEl || isFileDragEvent(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
 
-        if (post1.pinned || post2.pinned) {
-            showToast("PINNED POSTS LOCKED");
-            return false;
-        }
+    const dragged = state.draggedPostEl;
+    this.classList.remove('drag-over');
+    dragged.classList.remove('dragging');
+    state.draggedPostEl = null;
 
-        if (post1 && post2) {
-            showToast("SWAPPING ORDER...");
-            
-            const sortTs1 = post1.timestamp;
-            const sortTs2 = post2.timestamp;
+    if (dragged === this) return;
 
-            const realTs1 = post1.actualTimestamp || post1.timestamp;
-            const realTs2 = post2.actualTimestamp || post2.timestamp;
+    const id1 = dragged.dataset.id;
+    const id2 = this.dataset.id;
+    const post1 = state.allPosts.find((p) => p.id === id1);
+    const post2 = state.allPosts.find((p) => p.id === id2);
 
-            try {
-                await updateDoc(doc(db, "posts", id1), { 
-                    timestamp: sortTs2,
-                    actualTimestamp: realTs1 
-                });
+    if (!post1 || !post2) return;
+    if (post1.pinned || post2.pinned) {
+        showToast("PINNED POSTS LOCKED");
+        return;
+    }
 
-                await updateDoc(doc(db, "posts", id2), { 
-                    timestamp: sortTs1, 
-                    actualTimestamp: realTs2
-                });
+    showToast("SWAPPING ORDER...");
+    const sortTs1 = post1.timestamp;
+    const sortTs2 = post2.timestamp;
+    const realTs1 = post1.actualTimestamp || post1.timestamp;
+    const realTs2 = post2.actualTimestamp || post2.timestamp;
 
-                playSound('swap'); 
-            } catch (err) { console.error(err); }
+    try {
+        await Promise.all([
+            updateDoc(doc(db, "posts", id1), { timestamp: sortTs2, actualTimestamp: realTs1 }),
+            updateDoc(doc(db, "posts", id2), { timestamp: sortTs1, actualTimestamp: realTs2 })
+        ]);
+        playSound('swap');
+    } catch (err) {
+        console.error("Swap error:", err);
+        playSound('error');
+        showToast("SWAP FAILED");
+    }
+}
+
+// --- 17. PDF LAZY LOADER & CLIPBOARD HELPER ---
+let html2pdfLoader = null;
+
+function ensureHtml2Pdf() {
+    if (typeof window.html2pdf === 'function') return Promise.resolve(window.html2pdf);
+    if (!html2pdfLoader) {
+        html2pdfLoader = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+            script.onload = () => resolve(window.html2pdf);
+            script.onerror = () => {
+                html2pdfLoader = null;
+                reject(new Error('Failed to load PDF generator'));
+            };
+            document.head.appendChild(script);
+        });
+    }
+    return html2pdfLoader;
+}
+
+async function copyTextToClipboard(text) {
+    if (navigator.clipboard?.writeText) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch {
+            // Fall through to execCommand fallback
         }
     }
-    return false;
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+        ok = document.execCommand('copy');
+    } catch {
+        ok = false;
+    }
+    ta.remove();
+    return ok;
 }
 
-// --- 11. DISPLAY FUNCTION ---
+// --- 18. POST DOM BUILDER ---
+function createBrokenMediaFallback(url, labelText) {
+    const box = document.createElement('div');
+    box.className = 'media-fallback';
+
+    const title = document.createElement('div');
+    title.className = 'media-fallback-title';
+    title.innerText = labelText || '[ SIGNAL LOST // MEDIA UNAVAILABLE ]';
+    box.appendChild(title);
+
+    if (url && !url.startsWith('data:')) {
+        const link = document.createElement('a');
+        link.className = 'media-fallback-link';
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.innerText = `[ SOURCE: ${getCleanFilename(url, 'OPEN LINK')} ]`;
+        box.appendChild(link);
+    }
+
+    return box;
+}
+
+function toggleSearchTag(tag) {
+    playSound('click');
+    const currentVal = (searchInput?.value || '').trim().toLowerCase();
+    const targetVal = `#${String(tag).toLowerCase()}`;
+
+    if (currentVal === targetVal) {
+        searchInput.value = '';
+        showToast("FILTER CLEARED");
+    } else {
+        searchInput.value = `#${tag}`;
+    }
+    reloadFeed();
+}
+
+const LIST_COLLAPSED_HEIGHT = 240;
+const LIST_TRUNCATE_THRESHOLD = 300;
+const TILE_COLLAPSED_HEIGHT = 135;
+const TILE_TRUNCATE_THRESHOLD = 175;
+
+function evaluatePostTruncation(postDiv) {
+    const textContainer = postDiv.querySelector('.post-text-container');
+    const expandRow = postDiv.querySelector('.expand-row');
+    const expandBtn = postDiv.querySelector('.expand-btn');
+    const tileFocusBtn = postDiv.querySelector('.tile-focus-btn');
+    if (!textContainer || !expandRow || !expandBtn) return;
+
+    const isPermalink = new URLSearchParams(window.location.search).has('id');
+    const isTileView = currentView === 'tile' && window.innerWidth > 768;
+    const isExpanded = postDiv.dataset.expanded === 'true';
+    const isTileCard = isTileView && !postDiv.classList.contains('is-pinned') && !postDiv.classList.contains('is-expanded');
+
+    // Measure true natural height cleanly
+    const prevTransition = textContainer.style.transition;
+    textContainer.style.transition = 'none';
+    textContainer.classList.remove('truncated');
+    textContainer.style.maxHeight = '';
+    const fullHeight = textContainer.scrollHeight;
+
+    const collapsedHeight = isTileCard ? TILE_COLLAPSED_HEIGHT : LIST_COLLAPSED_HEIGHT;
+    const threshold = isTileCard ? TILE_TRUNCATE_THRESHOLD : LIST_TRUNCATE_THRESHOLD;
+    const needsFold = !isPermalink && fullHeight > threshold;
+    const wordCount = Number(postDiv.dataset.wordCount) || 0;
+
+    if (!needsFold) {
+        expandRow.classList.add('hidden');
+        textContainer.classList.remove('truncated');
+        textContainer.style.maxHeight = '';
+    } else {
+        expandRow.classList.remove('hidden');
+        if (isExpanded) {
+            textContainer.classList.remove('truncated');
+            textContainer.style.maxHeight = '';
+            expandBtn.innerText = '- COLLAPSE';
+            expandBtn.setAttribute('aria-expanded', 'true');
+        } else {
+            textContainer.classList.add('truncated');
+            textContainer.style.maxHeight = `${collapsedHeight}px`;
+            expandBtn.innerText = !isTileCard && wordCount >= 30
+                ? `+ READ MORE (${wordCount} WORDS)`
+                : '+ READ MORE';
+            expandBtn.setAttribute('aria-expanded', 'false');
+        }
+    }
+
+    // Restore smooth transition on next frame
+    void textContainer.offsetHeight;
+    textContainer.style.transition = prevTransition;
+
+    if (tileFocusBtn) {
+        const isSpotlight = postDiv.classList.contains('is-expanded');
+        const hasMedia = postDiv.dataset.hasMedia === 'true';
+        const showTileFocus = isTileView && !postDiv.classList.contains('is-pinned') && (isSpotlight || (!needsFold && hasMedia));
+        tileFocusBtn.classList.toggle('hidden', !showTileFocus);
+        tileFocusBtn.innerText = isSpotlight ? '- CLOSE' : '+ OPEN';
+        tileFocusBtn.setAttribute('aria-expanded', String(isSpotlight));
+    }
+}
+
+function togglePostExpansion(postDiv) {
+    const textContainer = postDiv.querySelector('.post-text-container');
+    if (!textContainer) return;
+
+    playSound('click');
+    const isTileView = currentView === 'tile' && window.innerWidth > 768 && !postDiv.classList.contains('is-pinned');
+    const currentlyExpanded = postDiv.dataset.expanded === 'true' || postDiv.classList.contains('is-expanded');
+
+    if (!currentlyExpanded) {
+        const startHeight = textContainer.getBoundingClientRect().height;
+        postDiv.dataset.expanded = 'true';
+        if (isTileView) {
+            postDiv.classList.add('is-expanded');
+        }
+
+        textContainer.classList.remove('truncated');
+        textContainer.style.maxHeight = `${startHeight}px`;
+        void textContainer.offsetHeight;
+        const targetHeight = textContainer.scrollHeight;
+        textContainer.style.maxHeight = `${targetHeight}px`;
+
+        const expandBtn = postDiv.querySelector('.expand-btn');
+        if (expandBtn) {
+            expandBtn.innerText = '- COLLAPSE';
+            expandBtn.setAttribute('aria-expanded', 'true');
+        }
+        const tileFocusBtn = postDiv.querySelector('.tile-focus-btn');
+        if (tileFocusBtn) {
+            tileFocusBtn.innerText = '- CLOSE';
+            tileFocusBtn.setAttribute('aria-expanded', 'true');
+        }
+
+        setTimeout(() => {
+            if (postDiv.dataset.expanded === 'true') {
+                textContainer.style.maxHeight = '';
+                evaluatePostTruncation(postDiv);
+            }
+        }, 300);
+
+        if (isTileView) {
+            requestAnimationFrame(() => {
+                postDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            });
+        }
+    } else {
+        const startHeight = textContainer.getBoundingClientRect().height;
+        postDiv.dataset.expanded = 'false';
+        postDiv.classList.remove('is-expanded');
+
+        const targetHeight = isTileView ? TILE_COLLAPSED_HEIGHT : LIST_COLLAPSED_HEIGHT;
+        const threshold = isTileView ? TILE_TRUNCATE_THRESHOLD : LIST_TRUNCATE_THRESHOLD;
+        const postCollapseHeight = textContainer.scrollHeight;
+
+        if (postCollapseHeight > threshold) {
+            textContainer.style.maxHeight = `${Math.max(startHeight, targetHeight)}px`;
+            void textContainer.offsetHeight;
+            textContainer.classList.add('truncated');
+            textContainer.style.maxHeight = `${targetHeight}px`;
+            setTimeout(() => evaluatePostTruncation(postDiv), 290);
+        } else {
+            evaluatePostTruncation(postDiv);
+        }
+
+        const rect = postDiv.getBoundingClientRect();
+        if (rect.top < 16) {
+            postDiv.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }
+}
+
+function refreshAllTruncations() {
+    feed.querySelectorAll('.post').forEach((postDiv) => evaluatePostTruncation(postDiv));
+}
+
+document.fonts?.ready.then(() => {
+    refreshAllTruncations();
+});
+
+let resizeTruncationTimer = null;
+window.addEventListener('resize', () => {
+    clearTimeout(resizeTruncationTimer);
+    resizeTruncationTimer = setTimeout(refreshAllTruncations, 150);
+});
+
 function addPostToDOM(post) {
     const id = post.id;
-    const postDiv = document.createElement('div');
+    const postDiv = document.createElement('article');
     postDiv.classList.add('post');
+    if (post.pinned) postDiv.classList.add('is-pinned');
     postDiv.dataset.id = id;
+    postDiv.dataset.expanded = 'false';
 
-    if (isAdmin) {
-        postDiv.addEventListener('dragover', handleDragOver);
-        postDiv.addEventListener('dragleave', handleDragLeave);
-        postDiv.addEventListener('drop', handleDrop);
+    if (state.isAdmin) {
+        postDiv.addEventListener('dragover', handlePostDragOver);
+        postDiv.addEventListener('dragleave', handlePostDragLeave);
+        postDiv.addEventListener('drop', handlePostDrop);
     }
 
-    let pinHTML = "";
-    if (isAdmin || post.pinned) {
-        const pinClass = post.pinned ? "pin-icon active" : "pin-icon";
-        pinHTML = `<img src="images/pin.png" class="${pinClass}" data-id="${id}" draggable="false">`;
+    // Header row (compact tile avatar + timestamp + drag/pin controls)
+    const headerRow = document.createElement('div');
+    headerRow.className = 'post-header';
+
+    const headerLeft = document.createElement('div');
+    headerLeft.className = 'post-header-left';
+
+    const tileAvatar = document.createElement('img');
+    tileAvatar.src = 'images/plxeyes.png';
+    tileAvatar.alt = '';
+    tileAvatar.className = 'tile-avatar';
+    tileAvatar.draggable = false;
+    headerLeft.appendChild(tileAvatar);
+
+    const rawDate = post.actualTimestamp || post.timestamp;
+    const postDate = rawDate?.toDate ? rawDate.toDate() : new Date();
+    const editDate = post.editedTimestamp?.toDate ? post.editedTimestamp.toDate() : null;
+
+    const tsWrapper = document.createElement('div');
+    tsWrapper.className = 'timestamp-wrapper';
+    tsWrapper.dataset.mode = 'relative';
+    tsWrapper.title = 'Toggle precise time';
+
+    function renderTimestamp(mode) {
+        tsWrapper.dataset.mode = mode;
+        tsWrapper.innerHTML = '';
+
+        const mainSpan = document.createElement('span');
+        mainSpan.className = 'main-ts';
+        mainSpan.dataset.ts = String(postDate.getTime());
+        mainSpan.innerText = mode === 'exact' ? postDate.toLocaleString() : timeAgo(postDate);
+        tsWrapper.appendChild(mainSpan);
+
+        if (editDate) {
+            const editSpan = document.createElement('span');
+            editSpan.className = 'edited-ts';
+            editSpan.dataset.editTs = String(editDate.getTime());
+            editSpan.innerText = mode === 'exact'
+                ? `(edited ${editDate.toLocaleString()})`
+                : `(edited ${timeAgo(editDate)})`;
+            tsWrapper.appendChild(editSpan);
+        }
+    }
+    renderTimestamp('relative');
+
+    tsWrapper.addEventListener('click', () => {
+        playSound('click');
+        renderTimestamp(tsWrapper.dataset.mode === 'relative' ? 'exact' : 'relative');
+    });
+
+    headerLeft.appendChild(tsWrapper);
+    headerRow.appendChild(headerLeft);
+
+    const controlsDiv = document.createElement('div');
+    controlsDiv.className = 'post-controls';
+
+    if (state.isAdmin && !post.pinned) {
+        const handleImg = document.createElement('img');
+        handleImg.src = 'images/drag-handle.png';
+        handleImg.alt = 'Drag to reorder post';
+        handleImg.title = 'Drag to reorder';
+        handleImg.className = 'drag-handle';
+        handleImg.draggable = true;
+        handleImg.addEventListener('dragstart', handlePostDragStart);
+        handleImg.addEventListener('dragend', handlePostDragEnd);
+        controlsDiv.appendChild(handleImg);
     }
 
-    let dragHTML = "";
-    if (isAdmin && !post.pinned) {
-        dragHTML = `<img src="images/drag-handle.png" class="drag-handle" draggable="true">`;
+    if (state.isAdmin || post.pinned) {
+        const pinImg = document.createElement('img');
+        pinImg.src = 'images/pin.png';
+        pinImg.alt = post.pinned ? 'Pinned post' : 'Pin post';
+        pinImg.title = post.pinned ? 'Pinned' : 'Pin post';
+        pinImg.className = post.pinned ? 'pin-icon active' : 'pin-icon';
+        pinImg.draggable = false;
+        if (state.isAdmin) {
+            pinImg.addEventListener('click', async () => {
+                playSound('pin');
+                const newStatus = !post.pinned;
+                if (newStatus) {
+                    const existingPin = state.allPosts.find((p) => p.pinned && p.id !== id);
+                    if (existingPin) {
+                        await updateDoc(doc(db, "posts", existingPin.id), { pinned: false });
+                    }
+                }
+                await updateDoc(doc(db, "posts", id), { pinned: newStatus });
+                showToast(newStatus ? "POST PINNED" : "POST UNPINNED");
+            });
+        }
+        controlsDiv.appendChild(pinImg);
     }
 
-    let tagsHTML = "";
-    if (post.tags && post.tags.length > 0) {
-        tagsHTML = `<div class="post-tags">`;
-        post.tags.forEach(tag => {
-            tagsHTML += `<span class="post-tag" onclick="window.toggleSearchTag('${tag}')">${tag}</span>`;
+    if (controlsDiv.childNodes.length > 0) {
+        headerRow.appendChild(controlsDiv);
+    }
+    postDiv.appendChild(headerRow);
+
+    // Tags
+    if (Array.isArray(post.tags) && post.tags.length > 0) {
+        const tagsDiv = document.createElement('div');
+        tagsDiv.className = 'post-tags';
+        post.tags.forEach((tag) => {
+            const tagBtn = document.createElement('button');
+            tagBtn.type = 'button';
+            tagBtn.className = 'post-tag';
+            tagBtn.innerText = String(tag);
+            tagBtn.addEventListener('click', () => toggleSearchTag(tag));
+            tagsDiv.appendChild(tagBtn);
         });
-        tagsHTML += `</div>`;
+        postDiv.appendChild(tagsDiv);
     }
 
-    let mediaHTML = "";
+    // Body wrapper keeps footer anchored cleanly to bottom of tiles
+    const bodyWrap = document.createElement('div');
+    bodyWrap.className = 'post-body-wrap';
+
+    // Body content (avatar + markdown)
+    const contentDiv = document.createElement('div');
+    contentDiv.className = 'post-content';
+
+    const avatarImg = document.createElement('img');
+    avatarImg.src = 'images/plxeyes.png';
+    avatarImg.alt = 'Avatar';
+    avatarImg.className = 'avatar-icon';
+    avatarImg.draggable = false;
+    contentDiv.appendChild(avatarImg);
+
+    const textContainer = document.createElement('div');
+    textContainer.className = 'post-text-container';
+
+    const textDiv = document.createElement('div');
+    textDiv.className = 'post-text markdown-body';
+
+    const rawText = String(post.text || '');
+    const wordCount = rawText.trim() ? rawText.trim().split(/\s+/).length : 0;
+    postDiv.dataset.wordCount = String(wordCount);
+
+    const withSpoilers = rawText
+        .split(/(```[\s\S]*?```|`[^`\n]+`)/g)
+        .map((segment, idx) => (idx % 2 === 1
+            ? segment
+            : segment.replace(/\|\|([\s\S]+?)\|\|/g, '<span class="spoiler" tabindex="0" role="button">$1</span>')))
+        .join('');
+    const parsedHtml = window.marked ? window.marked.parse(withSpoilers, { breaks: true, gfm: true }) : withSpoilers;
+    const safeHtml = window.DOMPurify
+        ? window.DOMPurify.sanitize(parsedHtml, { ADD_ATTR: ['tabindex', 'role'] })
+        : parsedHtml;
+
+    textDiv.innerHTML = safeHtml;
+    textDiv.querySelectorAll('.spoiler').forEach((sp) => {
+        sp.addEventListener('click', () => sp.classList.toggle('revealed'));
+        sp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                sp.classList.toggle('revealed');
+            }
+        });
+    });
+
+    textDiv.querySelectorAll('a').forEach((anchor) => {
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+    });
+
+    textContainer.appendChild(textDiv);
+    contentDiv.appendChild(textContainer);
+    bodyWrap.appendChild(contentDiv);
+
+    // Truncation Fold Bar (evaluated dynamically for List vs Tile view)
+    const expandRow = document.createElement('div');
+    expandRow.className = 'expand-row hidden';
+    const expandBtn = document.createElement('button');
+    expandBtn.type = 'button';
+    expandBtn.className = 'expand-btn';
+    expandBtn.innerText = '+ READ MORE';
+    expandBtn.setAttribute('aria-expanded', 'false');
+    expandBtn.addEventListener('click', () => togglePostExpansion(postDiv));
+    expandRow.appendChild(expandBtn);
+    bodyWrap.appendChild(expandRow);
+
+    // Media attachments
     let contentList = [];
-    if (post.images && Array.isArray(post.images)) {
+    if (Array.isArray(post.images)) {
         contentList = post.images;
     } else if (post.image) {
         contentList = [post.image];
     }
+    contentList = contentList.filter((u) => typeof u === 'string' && isSafeUrl(u));
+    postDiv.dataset.hasMedia = String(contentList.length > 0);
 
     if (contentList.length > 0) {
-        const gridClass = contentList.length > 1 ? "media-gallery" : "media-single";
-        
-        mediaHTML = `<div class="${gridClass}">`;
-        
-        contentList.forEach(url => {
-            const ytMatch = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/);
-            const spMatch = url.match(/open\.spotify\.com\/(track|album|playlist)\/([a-zA-Z0-9]+)/);
-            const isVideo = url.match(/\.(mp4|webm|ogg|mov)/i);
-            const isAudio = url.match(/\.(mp3|wav)/i);
+        const parsedItems = contentList.map(parseMediaUrl);
+        const visualItems = parsedItems.filter((m) => m.kind === 'image');
+        const mediaWrapper = document.createElement('div');
+        mediaWrapper.className = contentList.length > 1 ? 'media-gallery' : 'media-single';
 
-            if (ytMatch) {
-                const thumb = `https://img.youtube.com/vi/${ytMatch[1]}/mqdefault.jpg`;
-                mediaHTML += `<div class="media-item" style="aspect-ratio:auto; border:none; background:transparent;">
-                    <button onclick="window.launchMedia('https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1', 'video')" 
-                            class="retro-btn" 
-                            data-thumb="${thumb}" 
-                            data-info="YouTube Video">
-                         ▶ WATCH VIDEO 
-                    </button>
-                </div>`;
-            } else if (spMatch) {
-                const type = spMatch[1].toUpperCase(); 
-                const spUrl = `https://open.spotify.com/embed/${spMatch[1]}/${spMatch[2]}`;
-                
-                mediaHTML += `<div class="media-item" style="aspect-ratio:auto; border:none; background:transparent;">
-                    <button onclick="window.launchMedia('${spUrl}', 'audio')" 
-                            class="retro-btn" 
-                            data-info="SPOTIFY [ ${type} ]">
-                         ♫ PLAY ${type} 
-                    </button>
-                </div>`;
-            } else if (isVideo) {
-                mediaHTML += `<div class="media-item" style="aspect-ratio:auto; border:none; background:transparent;">
-                    <button onclick="window.launchMedia('${url}', 'video-file')" 
-                            class="retro-btn" 
-                            data-info="${url.split('/').pop()}">
-                         ▶ WATCH CLIP 
-                    </button>
-                </div>`;
-            } else if (isAudio) {
-                mediaHTML += `<div class="media-item" style="aspect-ratio:auto; border:none; background:transparent;">
-                    <button onclick="window.launchMedia('${url}', 'audio-file')" 
-                            class="retro-btn" 
-                            data-info="${url.split('/').pop()}">
-                         ♫ PLAY AUDIO 
-                    </button>
-                </div>`;
+        if (visualItems.length > 0) {
+            mediaWrapper.dataset.visualCount = String(visualItems.length);
+        }
+        if (contentList.length > 1 && visualItems.length >= 3 && visualItems.length % 2 === 1) {
+            mediaWrapper.dataset.oddVisual = 'true';
+        }
+
+        const galleryUrls = [];
+
+        parsedItems.forEach((media) => {
+            const itemDiv = document.createElement('div');
+
+            if (media.kind === 'image') {
+                itemDiv.className = 'media-item media-visual';
+                const img = document.createElement('img');
+                img.src = media.url;
+                img.alt = media.label || 'Post image';
+                img.className = 'post-image click-to-zoom';
+                img.loading = 'lazy';
+
+                const galleryIdx = galleryUrls.length;
+                galleryUrls.push(media.url);
+
+                img.addEventListener('click', () => {
+                    playSound('click');
+                    openLightbox(galleryUrls, galleryIdx);
+                });
+
+                img.addEventListener('error', () => {
+                    itemDiv.classList.remove('media-visual');
+                    itemDiv.classList.add('media-action-item');
+                    itemDiv.innerHTML = '';
+                    itemDiv.appendChild(createBrokenMediaFallback(media.url, '[ SIGNAL LOST // IMAGE UNAVAILABLE ]'));
+                }, { once: true });
+
+                itemDiv.appendChild(img);
             } else {
-                mediaHTML += `<div class="media-item"><img src="${url}" class="post-image click-to-zoom" loading="lazy"></div>`;
+                itemDiv.className = 'media-item media-action-item';
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'retro-btn';
+                btn.dataset.info = media.label;
+
+                if (media.kind === 'youtube') {
+                    btn.dataset.thumb = media.thumb;
+                    btn.innerText = '▶ WATCH VIDEO';
+                    btn.addEventListener('click', () => launchMedia(media.embedUrl, 'video', media.url));
+                } else if (media.kind === 'spotify') {
+                    btn.innerText = `♫ PLAY ${media.spType}`;
+                    btn.addEventListener('click', () => launchMedia(media.embedUrl, 'audio', media.url));
+                } else if (media.kind === 'video-file') {
+                    btn.innerText = '▶ WATCH CLIP';
+                    btn.addEventListener('click', () => launchMedia(media.url, 'video-file', media.url));
+                } else if (media.kind === 'audio-file') {
+                    btn.innerText = '♫ PLAY AUDIO';
+                    btn.addEventListener('click', () => launchMedia(media.url, 'audio-file', media.url));
+                }
+
+                itemDiv.appendChild(btn);
             }
+
+            mediaWrapper.appendChild(itemDiv);
         });
-        
-        mediaHTML += `</div>`;
+
+        bodyWrap.appendChild(mediaWrapper);
     }
 
-    const rawDate = post.actualTimestamp || post.timestamp;
-    const postDate = rawDate ? rawDate.toDate() : new Date();
-    const editDate = post.editedTimestamp ? post.editedTimestamp.toDate() : null;
+    postDiv.appendChild(bodyWrap);
 
-    let metaContent = `<span class="main-ts" data-ts="${postDate.getTime()}">${timeAgo(postDate)}</span>`;
-    if (editDate) {
-        metaContent += `<span class="edited-ts" data-edit-ts="${editDate.getTime()}">(edited ${timeAgo(editDate)})</span>`;
-    }
+    // Footer (LINK, PDF, and Tile Spotlight OPEN/CLOSE)
+    const footerDiv = document.createElement('div');
+    footerDiv.className = 'post-footer';
 
-    let rawHTML = marked.parse(post.text, { breaks: true, gfm: true });
-    let safeHTML = DOMPurify.sanitize(rawHTML);
-    safeHTML = safeHTML.replace(/\|\|(.*?)\|\|/g, '<span class="spoiler" onclick="this.classList.toggle(\'revealed\')">$1</span>');
+    const linkBtn = document.createElement('button');
+    linkBtn.type = 'button';
+    linkBtn.className = 'permalink-btn';
+    linkBtn.title = 'Copy permalink';
+    linkBtn.innerText = 'LINK';
+    linkBtn.addEventListener('click', async () => {
+        playSound('click');
+        const url = `${window.location.origin}${window.location.pathname}?id=${encodeURIComponent(id)}`;
+        const ok = await copyTextToClipboard(url);
+        showToast(ok ? "LINK COPIED" : "COPY FAILED");
+    });
+    footerDiv.appendChild(linkBtn);
 
-    postDiv.innerHTML = `
-        ${dragHTML}
-        ${pinHTML}
-        
-        <div class="timestamp-wrapper" data-mode="relative" title="Toggle precise time">
-            ${metaContent}
-        </div>
+    const pdfBtn = document.createElement('button');
+    pdfBtn.type = 'button';
+    pdfBtn.className = 'pdf-btn';
+    pdfBtn.title = 'Save post as PDF';
+    pdfBtn.innerText = 'PDF';
+    pdfBtn.addEventListener('click', async () => {
+        playSound('click');
+        pdfBtn.disabled = true;
+        pdfBtn.innerText = 'SAVING...';
 
-        ${tagsHTML} 
-        <div class="post-content">
-            <img src="images/plxeyes.png" class="avatar-icon">
-            <div class="post-text-container">
-                <div class="post-text markdown-body">${safeHTML}</div>
-            </div>
-        </div>
-        ${mediaHTML}
+        try {
+            const html2pdfFn = await ensureHtml2Pdf();
+            const cleanHTML = textDiv.innerHTML.replace(/<span class="spoiler"[^>]*>([\s\S]*?)<\/span>/g, '$1');
+            const tagsLine = Array.isArray(post.tags) && post.tags.length > 0
+                ? `<div style="margin-top:6px;font-size:12px;color:#555;font-family:'Courier New',monospace;">TAGS: ${post.tags.join(', ')}</div>`
+                : '';
 
-        <div class="post-footer">
-            <span class="permalink-btn" title="Copy Link">[ LINK ]</span>
-            <span class="pdf-btn" title="Save as PDF">[ PDF ]</span>
-        </div>
-
-        <div class="admin-buttons"></div>
-    `;
-
-    feed.appendChild(postDiv);
-
-    // --- PDF EXPORT LOGIC ---
-    const pdfBtn = postDiv.querySelector('.pdf-btn');
-    if (pdfBtn) {
-        pdfBtn.addEventListener('click', async () => {
-            playSound('click');
-            pdfBtn.innerText = "[ SAVING... ]";
-            
-            try {
-                // 1. Rip the text data ONLY. Ignore images completely.
-                const tsEl = postDiv.querySelector('.main-ts');
-                const postDate = tsEl ? tsEl.innerText : "Unknown Date";
-                
-                const textEl = postDiv.querySelector('.post-text');
-                const rawHTML = textEl ? textEl.innerHTML : "";
-                
-                // 2. Strip out spoiler formatting so you can actually read it
-                let cleanHTML = rawHTML.replace(/<span class="spoiler"[^>]*>(.*?)<\/span>/g, '$1');
-
-                // 3. Build a pure, text-only HTML string
-                let htmlString = `
-                    <div style="width: 100%; max-width: 800px; padding: 40px; font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; line-height: 1.6; box-sizing: border-box;">
-                        <div style="border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 30px;">
-                            <h1 style="margin: 0; font-size: 28px; text-transform: uppercase; font-family: 'Courier New', Courier, monospace;">MIKEVOID // ARCHIVE</h1>
-                            <span style="color: #555; font-size: 14px; font-weight: bold; font-family: 'Courier New', Courier, monospace;">LOGGED: ${postDate}</span>
-                        </div>
-                        
-                        <div style="font-size: 14px; word-wrap: break-word;">
-                            ${cleanHTML}
-                        </div>
+            const htmlString = `
+                <div style="width:100%;max-width:800px;padding:40px;font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;line-height:1.6;box-sizing:border-box;">
+                    <div style="border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:28px;">
+                        <h1 style="margin:0;font-size:26px;text-transform:uppercase;font-family:'Courier New',Courier,monospace;">MIKEVOID // ARCHIVE</h1>
+                        <span style="color:#555;font-size:13px;font-weight:bold;font-family:'Courier New',Courier,monospace;">LOGGED: ${postDate.toLocaleString()}</span>
+                        ${tagsLine}
                     </div>
-                `;
+                    <div style="font-size:14px;word-wrap:break-word;">${cleanHTML}</div>
+                </div>
+            `;
 
-                // 4. Configure PDF Options (much simpler now without images)
-                const opt = {
-                    margin:       15,
-                    filename:     `void-post-${id}.pdf`,
-                    pagebreak:    { mode: ['css', 'legacy'] }, 
-                    html2canvas:  { 
-                        scale: 2, 
-                        scrollY: 0, // Keeps it anchored
-                        windowY: 0
-                    },
-                    jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
-                };
+            await html2pdfFn().set({
+                margin: 15,
+                filename: `mikevoid-post-${id}.pdf`,
+                pagebreak: { mode: ['css', 'legacy'] },
+                html2canvas: { scale: 2, scrollY: 0, windowY: 0 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            }).from(htmlString).save();
 
-                // 5. Generate and save
-                await html2pdf().set(opt).from(htmlString).save();
-                pdfBtn.innerText = "[ PDF ]";
+            pdfBtn.innerText = 'PDF';
+        } catch (err) {
+            console.error("PDF Export Error:", err);
+            pdfBtn.innerText = 'ERROR';
+            setTimeout(() => { pdfBtn.innerText = 'PDF'; }, 2000);
+        } finally {
+            pdfBtn.disabled = false;
+        }
+    });
+    footerDiv.appendChild(pdfBtn);
 
-            } catch (err) {
-                console.error("PDF Export Error:", err);
-                pdfBtn.innerText = "[ ERROR ]";
-                setTimeout(() => pdfBtn.innerText = "[ PDF ]", 2000);
-            }
-        });
-    }
+    const tileFocusBtn = document.createElement('button');
+    tileFocusBtn.type = 'button';
+    tileFocusBtn.className = 'tile-focus-btn hidden';
+    tileFocusBtn.title = 'Expand or collapse tile';
+    tileFocusBtn.innerText = '+ OPEN';
+    tileFocusBtn.setAttribute('aria-expanded', 'false');
+    tileFocusBtn.addEventListener('click', () => togglePostExpansion(postDiv));
+    footerDiv.appendChild(tileFocusBtn);
 
-    const tsWrapper = postDiv.querySelector('.timestamp-wrapper');
-    if (tsWrapper) {
-        tsWrapper.addEventListener('click', () => {
-            playSound('click');
-            const isRelative = tsWrapper.dataset.mode === "relative";
-            if (isRelative) {
-                tsWrapper.dataset.mode = "exact";
-                let exactHTML = `<span class="main-ts" data-ts="${postDate.getTime()}">${postDate.toLocaleString()}</span>`;
-                if (editDate) exactHTML += `<span class="edited-ts" data-edit-ts="${editDate.getTime()}">(edited ${editDate.toLocaleString()})</span>`;
-                tsWrapper.innerHTML = exactHTML;
-            } else {
-                tsWrapper.dataset.mode = "relative";
-                let relHTML = `<span class="main-ts" data-ts="${postDate.getTime()}">${timeAgo(postDate)}</span>`;
-                if (editDate) relHTML += `<span class="edited-ts" data-edit-ts="${editDate.getTime()}">(edited ${timeAgo(editDate)})</span>`;
-                tsWrapper.innerHTML = relHTML;
-            }
-        });
-    }
+    postDiv.appendChild(footerDiv);
 
-    const linkBtn = postDiv.querySelector('.permalink-btn');
-    if (linkBtn) {
-        linkBtn.addEventListener('click', () => {
-            playSound('click');
-            const url = `${window.location.origin}${window.location.pathname}?id=${id}`;
-            navigator.clipboard.writeText(url).then(() => showToast("LINK COPIED"));
-        });
-    }
-
-    const textContainer = postDiv.querySelector('.post-text-container');
-    if (textContainer.scrollHeight > 150) {
-        textContainer.classList.add('truncated');
-        const expandBtn = document.createElement('button');
-        expandBtn.className = 'expand-btn';
-        expandBtn.innerText = "[ EXPAND ]";
-        expandBtn.onmouseenter = () => playSound('hover');
-        expandBtn.onclick = () => {
-            playSound('click');
-            textContainer.classList.toggle('truncated');
-            expandBtn.innerText = textContainer.classList.contains('truncated') ? "[ EXPAND ]" : "[ COLLAPSE ]";
-        };
-        postDiv.insertBefore(expandBtn, postDiv.querySelector('.post-content').nextSibling);
-    }
-
-    const pinBtn = postDiv.querySelector('.pin-icon');
-    if (pinBtn && isAdmin) {
-        pinBtn.addEventListener('click', async () => {
-            playSound('pin');
-            const newStatus = !post.pinned;
-            if (newStatus) {
-                const existingPin = allPosts.find(p => p.pinned && p.id !== id);
-                if (existingPin) await updateDoc(doc(db, "posts", existingPin.id), { pinned: false });
-            }
-            await updateDoc(doc(db, "posts", id), { pinned: newStatus });
-            showToast(newStatus ? "POST PINNED" : "POST UNPINNED");
-        });
-    }
-
-    if (isAdmin) {
-        const handle = postDiv.querySelector('.drag-handle');
-        if (handle) handle.addEventListener('dragstart', handleDragStart);
-        
-        const btnContainer = postDiv.querySelector('.admin-buttons');
+    // Admin Edit/Delete buttons
+    const adminBtns = document.createElement('div');
+    adminBtns.className = 'admin-buttons';
+    if (state.isAdmin) {
         const editBtn = document.createElement('button');
-        editBtn.innerText = "EDIT";
-        editBtn.onclick = () => startEdit(id, post.text, post.image, post.tags, post.images);
-        btnContainer.appendChild(editBtn);
+        editBtn.type = 'button';
+        editBtn.innerText = 'EDIT';
+        editBtn.addEventListener('click', () => {
+            playSound('click');
+            startEdit(post);
+        });
+        adminBtns.appendChild(editBtn);
 
         const deleteBtn = document.createElement('button');
-        deleteBtn.innerText = "DELETE";
-        deleteBtn.onclick = () => triggerDelete(id);
-        btnContainer.appendChild(deleteBtn);
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'admin-delete-btn';
+        deleteBtn.innerText = 'DELETE';
+        deleteBtn.addEventListener('click', () => triggerDelete(id));
+        adminBtns.appendChild(deleteBtn);
     }
-    
-    const imgElements = postDiv.querySelectorAll('.click-to-zoom');
-    const galleryUrls = Array.from(imgElements).map(img => img.src);
-    
-    imgElements.forEach((img, index) => {
-        img.addEventListener('click', () => {
-            playSound('click');
-            window.openLightbox(galleryUrls, index);
-        });
-    });
+    postDiv.appendChild(adminBtns);
+
+    feed.appendChild(postDiv);
+    evaluatePostTruncation(postDiv);
 }
 
-function startEdit(id, text, image, tags, images) {
-    textInput.value = text;
-    
-    if (images && images.length > 0) {
-        mediaStack = images;
-    } else if (image) {
-        mediaStack = [image];
-    } else {
-        mediaStack = [];
-    }
+function startEdit(post) {
+    state.editingPostId = post.id;
+    textInput.value = post.text || '';
+
+    state.mediaStack.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    });
+
+    const existingUrls = Array.isArray(post.images)
+        ? [...post.images]
+        : (post.image ? [post.image] : []);
+
+    state.mediaStack = existingUrls.map((url) => {
+        const parsed = parseMediaUrl(url);
+        return {
+            id: ++mediaItemSeq,
+            url,
+            label: parsed.label,
+            kind: parsed.kind,
+            isDataUrl: url.startsWith('data:'),
+            status: url.startsWith('data:') ? 'EMBEDDED' : (parsed.kind === 'image' ? 'URL' : parsed.kind.toUpperCase())
+        };
+    });
+
+    imageInput.value = '';
+    state.selectedTags = Array.isArray(post.tags) ? [...post.tags] : [];
+
+    tagToggles.forEach((t) => {
+        const selected = state.selectedTags.includes(t.dataset.tag);
+        t.classList.toggle('selected', selected);
+        t.setAttribute('aria-pressed', String(selected));
+    });
+
+    cancelBtn?.classList.remove('hidden');
+    autoResizeTextarea();
     updateMediaStackUI();
-    imageInput.value = ""; 
-    
-    textInput.style.height = 'auto'; 
-    textInput.style.height = (textInput.scrollHeight) + 'px';
-    
-    editingPostId = id;
-    postBtn.innerText = "UPDATE POST";
-    if(cancelBtn) cancelBtn.classList.remove('hidden');
-    window.scrollTo(0, 0);
-    
-    selectedTags = tags || [];
-    tagToggles.forEach(t => {
-        if(selectedTags.includes(t.dataset.tag)) t.classList.add('selected');
-        else t.classList.remove('selected');
-    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    textInput.focus();
 }
 
-// --- LIGHTBOX GALLERY LOGIC ---
-let currentGallery = [];
-let currentGalleryIndex = 0;
+// --- 19. LIGHTBOX GALLERY (KEYBOARD + TOUCH SWIPE) ---
+function updateLightboxView() {
+    if (!lightboxImg || state.currentGallery.length === 0) return;
+    lightboxImg.src = state.currentGallery[state.currentGalleryIndex];
 
-window.openLightbox = function(urls, index) {
-    currentGallery = urls;
-    currentGalleryIndex = index;
-    lightboxImg.src = currentGallery[currentGalleryIndex];
-    
-    if (currentGallery.length > 1) {
-        lightboxPrev.classList.remove('hidden');
-        lightboxNext.classList.remove('hidden');
-    } else {
-        lightboxPrev.classList.add('hidden');
-        lightboxNext.classList.add('hidden');
+    const multi = state.currentGallery.length > 1;
+    lightboxPrev?.classList.toggle('hidden', !multi);
+    lightboxNext?.classList.toggle('hidden', !multi);
+
+    if (lightboxCounter) {
+        lightboxCounter.classList.toggle('hidden', !multi);
+        if (multi) {
+            lightboxCounter.innerText = `[ ${state.currentGalleryIndex + 1} / ${state.currentGallery.length} ]`;
+        }
     }
-    
-    lightboxModal.classList.remove('hidden');
-};
+}
 
-window.navigateLightbox = function(direction) {
-    if (currentGallery.length <= 1) return;
-    playSound('hover'); 
-    currentGalleryIndex += direction;
-    
-    if (currentGalleryIndex < 0) currentGalleryIndex = currentGallery.length - 1;
-    if (currentGalleryIndex >= currentGallery.length) currentGalleryIndex = 0;
-    
-    lightboxImg.src = currentGallery[currentGalleryIndex];
-};
+function openLightbox(urls, index) {
+    if (!urls || urls.length === 0) return;
+    state.currentGallery = urls;
+    state.currentGalleryIndex = index || 0;
+    updateLightboxView();
+    lightboxModal?.classList.remove('hidden');
+}
 
-if (lightboxPrev) lightboxPrev.addEventListener('click', (e) => { e.stopPropagation(); window.navigateLightbox(-1); });
-if (lightboxNext) lightboxNext.addEventListener('click', (e) => { e.stopPropagation(); window.navigateLightbox(1); });
+function closeLightbox() {
+    lightboxModal?.classList.add('hidden');
+    lightboxImg?.removeAttribute('src');
+}
 
-// GLOBAL ESCAPE HATCH & KEYBOARD ARROWS
+function navigateLightbox(direction) {
+    if (state.currentGallery.length <= 1) return;
+    playSound('hover');
+    state.currentGalleryIndex =
+        (state.currentGalleryIndex + direction + state.currentGallery.length) % state.currentGallery.length;
+    updateLightboxView();
+}
+
+lightboxPrev?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    navigateLightbox(-1);
+});
+
+lightboxNext?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    navigateLightbox(1);
+});
+
+lightboxClose?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    playSound('click');
+    closeLightbox();
+});
+
+lightboxModal?.addEventListener('click', (e) => {
+    if (e.target === lightboxModal) {
+        playSound('click');
+        closeLightbox();
+    }
+});
+
+// Touch swipe support inside lightbox
+let lightboxTouchStartX = 0;
+lightboxModal?.addEventListener('touchstart', (e) => {
+    lightboxTouchStartX = e.changedTouches[0]?.clientX || 0;
+}, { passive: true });
+
+lightboxModal?.addEventListener('touchend', (e) => {
+    const dx = (e.changedTouches[0]?.clientX || 0) - lightboxTouchStartX;
+    if (Math.abs(dx) > 45) {
+        navigateLightbox(dx < 0 ? 1 : -1);
+    }
+}, { passive: true });
+
+// Global Escape & Arrow Navigation
 document.addEventListener('keydown', (e) => {
-    if (e.key === "Escape") {
-        if (lightboxModal && !lightboxModal.classList.contains('hidden')) {
-            lightboxModal.classList.add('hidden');
+    if (e.key === 'Escape') {
+        if (confirmModal && !confirmModal.classList.contains('hidden')) {
+            state.idToDelete = null;
+            confirmModal.classList.add('hidden');
             playSound('click');
+            return;
+        }
+        if (lightboxModal && !lightboxModal.classList.contains('hidden')) {
+            closeLightbox();
+            playSound('click');
+            return;
         }
         if (mediaBox && !mediaBox.classList.contains('hidden')) {
-            mediaBox.classList.add('hidden');
-            mediaContent.innerHTML = ""; 
+            closeMediaPlayer();
             playSound('click');
+            return;
         }
     }
 
     if (e.repeat) return;
 
     if (lightboxModal && !lightboxModal.classList.contains('hidden')) {
-        if (e.key === "ArrowLeft") window.navigateLightbox(-1);
-        if (e.key === "ArrowRight") window.navigateLightbox(1);
+        if (e.key === 'ArrowLeft') navigateLightbox(-1);
+        if (e.key === 'ArrowRight') navigateLightbox(1);
     }
 });
 
-if (lightboxClose) {
-    lightboxClose.addEventListener('click', (e) => {
-        e.stopPropagation(); 
-        lightboxModal.classList.add('hidden'); 
-        playSound('click'); 
-    });
-}
-
-if (lightboxModal) {
-    lightboxModal.addEventListener('click', (e) => {
-        if(e.target === lightboxModal) {
-            lightboxModal.classList.add('hidden');
-        }
-    });
-}
-
-// --- 12. GLOBAL HELPERS ---
-window.toggleSearchTag = function(tag) {
-    playSound('click');
-    const currentVal = searchInput.value;
-    const targetVal = '#' + tag;
-
-    if (currentVal === targetVal) {
-        searchInput.value = ''; 
-        showToast("FILTER CLEARED");
-    } else {
-        searchInput.value = targetVal; 
-    }
-    searchInput.dispatchEvent(new Event('input'));
-};
-
-// --- CUSTOM MEDIA PLAYER LOGIC ---
-const mediaBox = document.getElementById('media-player-box');
-const mediaContent = document.getElementById('media-content');
-const mediaClose = document.getElementById('media-close');
-const mediaTitle = document.querySelector('.media-title-text');
-
+// --- 20. FLOATING MEDIA PLAYER (MOUSE + TOUCH DRAG + ERROR FALLBACK) ---
 function formatTime(seconds) {
-    if (isNaN(seconds)) return "0:00";
+    if (!Number.isFinite(seconds)) return "0:00";
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60).toString().padStart(2, '0');
     return `${m}:${s}`;
 }
 
-window.launchMedia = function(url, type) {
-    playSound('click');
-    
+function clampMediaBoxToViewport() {
+    if (!mediaBox || mediaBox.classList.contains('hidden')) return;
+    if (window.innerWidth <= 580) {
+        mediaBox.style.left = '';
+        mediaBox.style.top = '72px';
+        return;
+    }
+    const rect = mediaBox.getBoundingClientRect();
+    const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+    const maxTop = Math.max(8, window.innerHeight - Math.min(rect.height, 140) - 8);
+    const clampedLeft = Math.max(8, Math.min(rect.left, maxLeft));
+    const clampedTop = Math.max(8, Math.min(rect.top, maxTop));
+    mediaBox.style.left = `${clampedLeft}px`;
+    mediaBox.style.top = `${clampedTop}px`;
+}
+
+function closeMediaPlayer() {
     const oldAudio = document.getElementById('raw-audio');
     if (oldAudio) {
         oldAudio.pause();
         oldAudio.removeAttribute('src');
     }
+    mediaBox?.classList.add('hidden');
+    if (mediaContent) mediaContent.innerHTML = '';
+}
 
-    mediaBox.classList.remove('hidden');
-    mediaBox.classList.remove('video-mode');
-    mediaContent.innerHTML = "";
+function launchMedia(url, type, originalUrl = url) {
+    playSound('click');
+    closeMediaPlayer();
+
+    if (!mediaBox || !mediaContent || !mediaTitle) return;
+    mediaBox.classList.remove('hidden', 'video-mode');
+    mediaContent.innerHTML = '';
 
     if (type === 'video') {
         mediaBox.classList.add('video-mode');
         mediaTitle.innerText = "EXTERNAL VIDEO";
-        mediaContent.innerHTML = `<iframe src="${url}" height="300" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
-    } 
-    else if (type === 'video-file') {
+        const iframe = document.createElement('iframe');
+        iframe.src = url;
+        iframe.allow = 'autoplay; encrypted-media';
+        iframe.allowFullscreen = true;
+        mediaContent.appendChild(iframe);
+    } else if (type === 'video-file') {
         mediaBox.classList.add('video-mode');
         mediaTitle.innerText = "LOCAL VIDEO";
-        mediaContent.innerHTML = `<video src="${url}" controls autoplay height="300" style="background:black;"></video>`;
-    }
-    else if (type === 'audio') {
+        const video = document.createElement('video');
+        video.src = url;
+        video.controls = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.addEventListener('error', () => {
+            mediaContent.innerHTML = '';
+            mediaContent.appendChild(
+                createBrokenMediaFallback(originalUrl, '[ SIGNAL LOST // VIDEO EXPIRED OR UNAVAILABLE ]')
+            );
+        }, { once: true });
+        mediaContent.appendChild(video);
+    } else if (type === 'audio') {
         mediaTitle.innerText = "SPOTIFY STREAM";
-        mediaContent.innerHTML = `<iframe src="${url}" height="80" allowtransparency="true" allow="encrypted-media"></iframe>`;
-    }
-    else if (type === 'audio-file') {
+        const iframe = document.createElement('iframe');
+        iframe.src = url;
+        iframe.height = '152';
+        iframe.allow = 'encrypted-media';
+        mediaContent.appendChild(iframe);
+    } else if (type === 'audio-file') {
         mediaTitle.innerText = "LOCAL AUDIO";
-        
-        mediaContent.innerHTML = `
-            <div class="custom-audio-wrapper">
-                <audio id="raw-audio" src="${url}"></audio>
-                <button id="audio-btn" class="play-pause-btn">></button>
-                <span id="audio-time">0:00</span>
-                <input type="range" id="audio-scrub" class="retro-scrub" value="0" min="0" max="100" step="0.1">
-                <span id="audio-duration">0:00</span>
-            </div>
+        const wrapper = document.createElement('div');
+        wrapper.className = 'custom-audio-wrapper';
+        wrapper.innerHTML = `
+            <audio id="raw-audio"></audio>
+            <button type="button" id="audio-btn" class="play-pause-btn" aria-label="Play or pause">&gt;</button>
+            <span id="audio-time">0:00</span>
+            <input type="range" id="audio-scrub" class="retro-scrub" value="0" min="0" max="100" step="0.1" aria-label="Audio progress">
+            <span id="audio-duration">0:00</span>
         `;
+        mediaContent.appendChild(wrapper);
 
-        const audioEl = document.getElementById('raw-audio');
-        const playBtn = document.getElementById('audio-btn');
-        const scrubBar = document.getElementById('audio-scrub');
-        const timeDisp = document.getElementById('audio-time');
-        const durDisp = document.getElementById('audio-duration');
+        const audioEl = wrapper.querySelector('#raw-audio');
+        const playBtn = wrapper.querySelector('#audio-btn');
+        const scrubBar = wrapper.querySelector('#audio-scrub');
+        const timeDisp = wrapper.querySelector('#audio-time');
+        const durDisp = wrapper.querySelector('#audio-duration');
 
-        const playPromise = audioEl.play();
-        if (playPromise !== undefined) {
-            playPromise.then(_ => {
-                playBtn.innerText = "||"; 
-            }).catch(error => {
-                playBtn.innerText = ">"; 
-            });
-        }
+        audioEl.src = url;
+        audioEl.addEventListener('error', () => {
+            mediaContent.innerHTML = '';
+            mediaContent.appendChild(
+                createBrokenMediaFallback(originalUrl, '[ SIGNAL LOST // AUDIO EXPIRED OR UNAVAILABLE ]')
+            );
+        }, { once: true });
 
-        playBtn.onclick = () => {
+        audioEl.play()
+            .then(() => { playBtn.innerText = "||"; })
+            .catch(() => { playBtn.innerText = ">"; });
+
+        playBtn.addEventListener('click', () => {
             playSound('click');
             if (audioEl.paused) {
-                audioEl.play();
+                audioEl.play().catch(() => {});
                 playBtn.innerText = "||";
             } else {
                 audioEl.pause();
                 playBtn.innerText = ">";
             }
-        };
+        });
 
         audioEl.addEventListener('loadedmetadata', () => {
             durDisp.innerText = formatTime(audioEl.duration);
@@ -1232,131 +2277,123 @@ window.launchMedia = function(url, type) {
 
         audioEl.addEventListener('timeupdate', () => {
             if (!audioEl.duration) return;
-            const progress = (audioEl.currentTime / audioEl.duration) * 100;
-            scrubBar.value = progress;
+            scrubBar.value = String((audioEl.currentTime / audioEl.duration) * 100);
             timeDisp.innerText = formatTime(audioEl.currentTime);
         });
 
         scrubBar.addEventListener('input', () => {
-            const newTime = (scrubBar.value / 100) * audioEl.duration;
-            audioEl.currentTime = newTime;
+            if (!audioEl.duration) return;
+            audioEl.currentTime = (Number(scrubBar.value) / 100) * audioEl.duration;
         });
-        
+
         audioEl.addEventListener('ended', () => {
             playBtn.innerText = ">";
-            scrubBar.value = 0;
+            scrubBar.value = "0";
         });
     }
+
+    requestAnimationFrame(clampMediaBoxToViewport);
 }
 
-if(mediaClose) {
-    mediaClose.addEventListener('click', () => {
-        playSound('click');
-        mediaBox.classList.add('hidden');
-        mediaContent.innerHTML = ""; 
-    });
-}
+mediaClose?.addEventListener('click', () => {
+    playSound('click');
+    closeMediaPlayer();
+});
 
-// DRAG LOGIC
-const dragHandle = document.querySelector('.media-title-bar');
-let isDragging = false;
-let offsetX, offsetY;
+// Pointer drag for floating media box (works on both mouse and touch)
+if (mediaTitleBar && mediaBox) {
+    let isDraggingBox = false;
+    let offsetX = 0;
+    let offsetY = 0;
 
-if(dragHandle) {
-    dragHandle.addEventListener('mousedown', (e) => {
-        if(e.target === mediaClose) return; 
-        isDragging = true;
+    mediaTitleBar.addEventListener('pointerdown', (e) => {
+        if (e.target === mediaClose || window.innerWidth <= 580) return;
+        isDraggingBox = true;
         offsetX = e.clientX - mediaBox.offsetLeft;
         offsetY = e.clientY - mediaBox.offsetTop;
+        mediaTitleBar.setPointerCapture?.(e.pointerId);
     });
 
-    document.addEventListener('mousemove', (e) => {
-        if (isDragging) {
-            let newX = e.clientX - offsetX;
-            let newY = e.clientY - offsetY;
-
-            newX = Math.max(0, Math.min(newX, window.innerWidth - 50));
-            newY = Math.max(0, Math.min(newY, window.innerHeight - 30));
-
-            mediaBox.style.left = `${newX}px`;
-            mediaBox.style.top = `${newY}px`;
-        }
+    document.addEventListener('pointermove', (e) => {
+        if (!isDraggingBox) return;
+        const rect = mediaBox.getBoundingClientRect();
+        const maxLeft = Math.max(8, window.innerWidth - Math.min(rect.width, 160) - 8);
+        const maxTop = Math.max(8, window.innerHeight - 40);
+        const newX = Math.max(8, Math.min(e.clientX - offsetX, maxLeft));
+        const newY = Math.max(8, Math.min(e.clientY - offsetY, maxTop));
+        mediaBox.style.left = `${newX}px`;
+        mediaBox.style.top = `${newY}px`;
     });
 
-    document.addEventListener('mouseup', () => {
-        isDragging = false;
+    document.addEventListener('pointerup', () => {
+        isDraggingBox = false;
     });
+
+    window.addEventListener('resize', clampMediaBoxToViewport);
 }
 
-// --- HOVER PREVIEW LOGIC ---
-const previewBox = document.getElementById('media-preview');
-const previewImg = document.getElementById('preview-img');
-const previewText = document.getElementById('preview-text');
-
-if (previewBox) {
+// --- 21. HOVER PREVIEW TOOLTIP ---
+if (previewBox && previewImg && previewText) {
     document.addEventListener('mouseover', (e) => {
-        if (e.target.classList.contains('retro-btn')) {
-            const thumb = e.target.dataset.thumb;
-            const info = e.target.dataset.info;
+        const btn = e.target.closest('.retro-btn');
+        if (!btn) return;
 
-            if (thumb) {
-                previewImg.src = thumb;
-                previewImg.classList.remove('hidden');
-            } else {
-                previewImg.classList.add('hidden');
-            }
+        const thumb = btn.dataset.thumb;
+        const info = btn.dataset.info;
 
-            previewText.innerText = info || "Media Link";
-            previewBox.classList.remove('hidden');
+        if (thumb) {
+            previewImg.src = thumb;
+            previewImg.classList.remove('hidden');
+        } else {
+            previewImg.removeAttribute('src');
+            previewImg.classList.add('hidden');
         }
+
+        previewText.innerText = info || "Media Link";
+        previewBox.classList.remove('hidden');
     });
 
     document.addEventListener('mousemove', (e) => {
-        if (!previewBox.classList.contains('hidden')) {
-            let tooltipX = e.clientX + 15;
-            let tooltipY = e.clientY + 15;
+        if (previewBox.classList.contains('hidden')) return;
+        let tooltipX = e.clientX + 15;
+        let tooltipY = e.clientY + 15;
 
-            if (tooltipX + previewBox.offsetWidth > window.innerWidth) {
-                tooltipX = e.clientX - previewBox.offsetWidth - 15;
-            }
-            if (tooltipY + previewBox.offsetHeight > window.innerHeight) {
-                tooltipY = e.clientY - previewBox.offsetHeight - 15;
-            }
-
-            previewBox.style.left = tooltipX + 'px';
-            previewBox.style.top = tooltipY + 'px';
+        if (tooltipX + previewBox.offsetWidth > window.innerWidth - 8) {
+            tooltipX = e.clientX - previewBox.offsetWidth - 15;
         }
+        if (tooltipY + previewBox.offsetHeight > window.innerHeight - 8) {
+            tooltipY = e.clientY - previewBox.offsetHeight - 15;
+        }
+
+        previewBox.style.left = `${Math.max(8, tooltipX)}px`;
+        previewBox.style.top = `${Math.max(8, tooltipY)}px`;
     });
 
     document.addEventListener('mouseout', (e) => {
-        if (e.target.classList.contains('retro-btn')) {
+        const btn = e.target.closest('.retro-btn');
+        if (btn && !btn.contains(e.relatedTarget)) {
             previewBox.classList.add('hidden');
+            previewImg.removeAttribute('src');
         }
     });
 }
 
-// --- BACK TO TOP LOGIC & SOUNDS ---
+// --- 22. BACK TO TOP & TAB TITLE ---
 if (backToTopBtn) {
-    backToTopBtn.addEventListener('mouseenter', () => playSound('hover'));
     backToTopBtn.addEventListener('click', () => {
         playSound('click');
         window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
     window.addEventListener('scroll', () => {
-        if (window.scrollY > 300) {
-            backToTopBtn.classList.add('visible');
-        } else {
-            backToTopBtn.classList.remove('visible');
-        }
-    });
+        backToTopBtn.classList.toggle('visible', window.scrollY > 300);
+    }, { passive: true });
 }
 
-// THE NEEDY TAB
-let docTitle = document.title;
-window.addEventListener("blur", () => {
-    document.title = "system paused...";
+const originalDocTitle = document.title;
+window.addEventListener('blur', () => {
+    document.title = 'system paused...';
 });
-window.addEventListener("focus", () => {
-    document.title = docTitle;
+window.addEventListener('focus', () => {
+    document.title = originalDocTitle;
 });

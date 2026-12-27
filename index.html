@@ -4,131 +4,170 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>mikevoid</title>
+    <meta name="description" content="A personal archive of thoughts, art, and noise.">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://dorkvoid.github.io/blog/"> 
+    <meta property="og:url" content="https://dorkvoid.github.io/blog/">
     <meta property="og:title" content="MIKEVOID">
     <meta property="og:description" content="A personal archive of thoughts, art, and noise.">
-    <meta property="og:image" content="https://dorkvoid.github.io/blog/images/plxeyes.png"> 
+    <meta property="og:image" content="https://dorkvoid.github.io/blog/images/plxeyes.png">
     <meta name="theme-color" content="#000000">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="MIKEVOID">
     <meta name="twitter:description" content="A personal archive of thoughts, art, and noise.">
     <meta name="twitter:image" content="https://dorkvoid.github.io/blog/images/plxeyes.png">
     <link rel="icon" type="image/png" href="images/plxeyestiny.png">
-    <link rel="stylesheet" href="style.css?v=7">
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link rel="stylesheet" href="style.css?v=9">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
 </head>
 <body>
 
-    <div class="container">
-        <div class="control-bar">
-            <input type="text" id="searchBar" placeholder="Search (or #tags, /help)...">
-            <div class="view-toggles">
-                <img src="images/list-button.png" id="viewListBtn" class="active-view" title="List View" draggable="false">
-                <img src="images/tile-button.png" id="viewTileBtn" title="Grid View" draggable="false">
+    <main class="container">
+        <header class="control-bar">
+            <input
+                type="search"
+                id="searchBar"
+                placeholder="Search (or #tags, /help)..."
+                aria-label="Search posts, tags, or commands"
+                autocomplete="off"
+                spellcheck="false"
+            >
+            <div class="control-actions">
+                <div class="view-toggles" role="group" aria-label="Feed layout">
+                    <button type="button" id="viewListBtn" class="view-toggle-btn active-view" title="List View" aria-label="List View" aria-pressed="true">
+                        <img src="images/list-button.png" alt="" draggable="false">
+                    </button>
+                    <button type="button" id="viewTileBtn" class="view-toggle-btn" title="Grid View" aria-label="Grid View" aria-pressed="false">
+                        <img src="images/tile-button.png" alt="" draggable="false">
+                    </button>
+                </div>
+                <div id="view-count" title="Total Views" aria-label="Total views">
+                    <img src="images/eye.png" class="stat-icon" alt="" draggable="false">
+                    <span id="view-number">00000</span>
+                </div>
             </div>
-            <div id="view-count" title="Total Views">
-                <img src="images/eye.png" class="stat-icon">
-                <span id="view-number">00000</span>
-            </div>
+        </header>
+
+        <div id="active-filter-bar" class="active-filter-bar hidden">
+            <span id="active-filter-label"></span>
+            <button type="button" id="clearFilterBtn" class="filter-clear-btn">[ CLEAR ]</button>
         </div>
 
-        <div class="input-area">
+        <section class="input-area" aria-label="Create or edit post">
             <div class="formatting-bar">
-                <button id="fmtBold" title="Bold">B</button>
-                <button id="fmtItalic" title="Italic">I</button>
-                <button id="fmtSpoiler" title="Spoiler">S</button>
-                
-                <button id="toggleTools" title="More Tools">...</button>
-                <div id="extraTools" class="tools-drawer hidden">
-                    <button id="fmtHeader" title="Header">H</button>
-                    <button id="fmtQuote" title="Quote">"</button>
-                    <button id="fmtCode" title="Code">&lt;&gt;</button>
-                    <button id="fmtList" title="Bullet List">•</button>
-                    <button id="fmtLink" title="Link">@</button>
+                <div class="format-buttons">
+                    <button type="button" id="fmtBold" title="Bold">B</button>
+                    <button type="button" id="fmtItalic" title="Italic">I</button>
+                    <button type="button" id="fmtSpoiler" title="Spoiler">S</button>
+                    <button type="button" id="toggleTools" title="More Tools" aria-expanded="false">...</button>
+                    <div id="extraTools" class="tools-drawer hidden">
+                        <button type="button" id="fmtHeader" title="Header">H</button>
+                        <button type="button" id="fmtQuote" title="Quote">"</button>
+                        <button type="button" id="fmtCode" title="Code">&lt;&gt;</button>
+                        <button type="button" id="fmtList" title="Bullet List">•</button>
+                        <button type="button" id="fmtLink" title="Link">@</button>
+                    </div>
                 </div>
 
-                <div class="tag-selector">
-                    <span class="tag-toggle" data-tag="ART">ART</span>
-                    <span class="tag-toggle" data-tag="CODE">CODE</span>
-                    <span class="tag-toggle" data-tag="CLASS">CLASS</span>
-                    <span class="tag-toggle" data-tag="LOG">LOG</span>
+                <div class="tag-selector" role="group" aria-label="Post tags">
+                    <button type="button" class="tag-toggle" data-tag="ART" aria-pressed="false">ART</button>
+                    <button type="button" class="tag-toggle" data-tag="CODE" aria-pressed="false">CODE</button>
+                    <button type="button" class="tag-toggle" data-tag="CLASS" aria-pressed="false">CLASS</button>
+                    <button type="button" class="tag-toggle" data-tag="LOG" aria-pressed="false">LOG</button>
                 </div>
             </div>
 
-            <textarea id="postText" placeholder="Start typing..."></textarea>
-            
+            <textarea id="postText" placeholder="Start typing... (drop or paste an image anywhere here)" rows="3"></textarea>
+
             <div class="media-row">
-                <input type="text" id="imageUrl" placeholder="Image, YouTube, MP4, or Spotify URL...">
-                <button id="addMediaBtn" title="Add to Media Stack">+</button>
+                <input type="text" id="imageUrl" placeholder="Image, YouTube, MP4, MP3, or Spotify URL..." autocomplete="off">
+                <button type="button" id="addMediaBtn" title="Add URL to Media Stack" aria-label="Add URL to Media Stack">+</button>
             </div>
-            
-            <div id="media-stack-display"></div>
+
+            <div id="imageDropZone" class="image-drop-zone" role="button" tabindex="0" aria-label="Drop image from computer or click to browse">
+                <input type="file" id="imageFileInput" accept="image/*" multiple hidden>
+                <span class="drop-zone-label">[ + DROP IMAGE FROM COMPUTER OR CLICK TO BROWSE ]</span>
+                <span class="drop-zone-sub">PNG, JPG, GIF, WEBP — OR PASTE WITH CTRL+V</span>
+            </div>
+
+            <div id="media-stack-display" aria-live="polite"></div>
 
             <div class="button-row">
-                <button id="postBtn" disabled>POST</button>
-                <button id="cancelBtn" class="hidden">CANCEL</button>
+                <button type="button" id="postBtn" disabled>POST</button>
+                <button type="button" id="cancelBtn" class="hidden">CANCEL</button>
             </div>
-        </div>
+        </section>
 
-        <div id="feed"></div>
-        <button id="loadMoreBtn" class="hidden">LOAD OLDER DATA...</button>
-    </div>
+        <section id="feed" aria-label="Blog posts"></section>
+        <button type="button" id="loadMoreBtn" class="hidden">LOAD OLDER DATA...</button>
 
-    <div id="sound-toggle" title="Toggle Sound">
-        <img id="sound-icon" src="images/sound-on.png" alt="Sound Toggle">
-    </div>
+        <footer class="site-footer">
+            <span>MIKEVOID // ARCHIVE</span>
+        </footer>
+    </main>
 
-    <div id="admin-login-bar" class="hidden">
-        <div id="login-error">ACCESS DENIED</div>
+    <button type="button" id="sound-toggle" class="floating-ctrl" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="false">
+        <img id="sound-icon" src="images/sound-off.png" alt="" draggable="false">
+    </button>
+
+    <button type="button" id="back-to-top" class="floating-ctrl" title="Back to top" aria-label="Back to top">
+        <img src="images/uparrow.png" alt="" draggable="false">
+    </button>
+
+    <div id="admin-login-bar" class="hidden" role="region" aria-label="Admin terminal">
+        <div id="login-error" role="alert">ACCESS DENIED</div>
 
         <div id="login-input-container">
-            <span>ADMIN:</span>
-            <input type="text" id="adminEmail" placeholder="Email...">
-            <input type="password" id="adminPassword" placeholder="Key...">
+            <div class="login-header">
+                <span>ADMIN:</span>
+                <button type="button" id="loginCloseBtn" class="login-close-btn" title="Close" aria-label="Close login bar">X</button>
+            </div>
+            <input type="email" id="adminEmail" placeholder="Email..." autocomplete="username">
+            <input type="password" id="adminPassword" placeholder="Key..." autocomplete="current-password">
+            <button type="button" id="loginSubmitBtn" class="login-submit-btn">AUTHENTICATE</button>
         </div>
 
         <div id="admin-menu" class="hidden">
             <div class="login-status">[ LOGGED IN ]</div>
-            <img id="logoutBtn" src="images/logout.png" title="Log Out">
+            <button type="button" id="logoutBtn" class="logout-icon-btn" title="Log Out" aria-label="Log Out">
+                <img id="logout-icon" src="images/logout.png" alt="" draggable="false">
+            </button>
         </div>
     </div>
 
-    <div id="confirm-modal" class="modal-overlay hidden">
+    <div id="confirm-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
         <div class="modal-box">
-            <p>YOU SURE?</p>
+            <p id="confirm-title">YOU SURE?</p>
             <div class="modal-buttons">
-                <button id="confirmYes">YUP</button>
-                <button id="confirmNo">NAH</button>
+                <button type="button" id="confirmYes">YUP</button>
+                <button type="button" id="confirmNo">NAH</button>
             </div>
         </div>
     </div>
 
-    <div id="lightbox-modal" class="modal-overlay hidden">
-        <button id="lightbox-prev" class="lightbox-nav hidden">&lt;</button>
-        <span id="lightbox-close">[ X ]</span>
-        <img id="lightbox-img" src="">
-        <button id="lightbox-next" class="lightbox-nav hidden">&gt;</button>
+    <div id="lightbox-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="Image viewer">
+        <button type="button" id="lightbox-prev" class="lightbox-nav hidden" aria-label="Previous image">&lt;</button>
+        <button type="button" id="lightbox-close" aria-label="Close image viewer">[ X ]</button>
+        <img id="lightbox-img" alt="Zoomed post image">
+        <button type="button" id="lightbox-next" class="lightbox-nav hidden" aria-label="Next image">&gt;</button>
+        <div id="lightbox-counter" class="lightbox-counter hidden"></div>
     </div>
 
-    <div id="media-player-box" class="hidden">
+    <div id="media-player-box" class="hidden" role="dialog" aria-label="Media player">
         <div class="media-title-bar">
             <div class="media-title-text">Media Player</div>
-            <button id="media-close">X</button>
+            <button type="button" id="media-close" aria-label="Close media player">X</button>
         </div>
         <div id="media-content"></div>
     </div>
 
-    <div id="media-preview" class="hidden">
-        <img id="preview-img" class="hidden" src="" alt="Preview">
+    <div id="media-preview" class="hidden" aria-hidden="true">
+        <img id="preview-img" class="hidden" alt="Media preview">
         <div id="preview-text"></div>
     </div>
 
-    <div id="toast-container"></div>
-    <img id="back-to-top" src="images/uparrow.png" title="Back to top" alt="^">
+    <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-    <script type="module" src="script.js"></script>
+    <script type="module" src="script.js?v=9"></script>
 </body>
 </html>
